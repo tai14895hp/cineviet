@@ -1475,7 +1475,7 @@
 
               <div class="md:col-span-2">
                 <div class="flex items-center justify-between mb-1">
-                  <label class="block text-xs font-bold text-on-surface-variant uppercase">Danh sách link Shopee (mỗi dòng 1 link — hỗ trợ shope.ee / s.shopee.vn / shopee.vn)</label>
+                  <label class="block text-xs font-bold text-on-surface-variant uppercase">Danh sách link tracking Shopee (mỗi dòng 1 link — shope.ee / s.shopee.vn)</label>
                   <span class="text-[11px] text-on-surface-variant">Sẽ xoay vòng theo thứ tự</span>
                 </div>
                 <textarea id="setting-aff-seed-links" rows="7" spellcheck="false" class="w-full p-3 rounded-xl bg-surface-container-high text-on-surface text-sm border border-surface-container-highest focus:outline-none focus:ring-1 focus:ring-primary font-mono resize-y" placeholder="https://shope.ee/xxxxxxxx&#10;https://shope.ee/yyyyyyyy&#10;https://s.shopee.vn/zzzzzzzz"></textarea>
@@ -1484,7 +1484,7 @@
                     <span class="material-symbols-outlined text-[16px]">upload_file</span> Tải file CSV / TXT
                   </label>
                   <input id="setting-aff-seed-csv" type="file" accept=".csv,.txt,text/csv,text/plain" class="hidden">
-                  <span id="aff-seed-csv-hint" class="text-[11px] text-on-surface-variant">File CSV chỉ cần chứa link, cột nào cũng được — hệ thống tự bóc tách.</span>
+                  <span id="aff-seed-csv-hint" class="text-[11px] text-on-surface-variant">Chỉ nhận link có tracking (shope.ee / s.shopee.vn). URL <code>shopee.vn/shop/…</code> trơn sẽ bị bỏ. Tải nhiều file liên tiếp được — danh sách tự gộp, không giới hạn.</span>
                 </div>
               </div>
 

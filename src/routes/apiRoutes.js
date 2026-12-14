@@ -2476,6 +2476,21 @@ function sanitizeSub(raw) {
   return s.slice(0, 40) || 'other';
 }
 
+// Chỉ link có tracking affiliate mới set được cookie (bỏ URL /shop/ /product/ trơn)
+const SHOPEE_TRACK_HOST = /(^|\.)(shope\.ee|shp\.ee|s\.shopee\.vn)$/i;
+const SHOPEE_HOST = /(^|\.)shopee\.vn$/i;
+const SHOPEE_TRACK_PARAM = /([?&])(af_|utm_|smtt|sp_atk|_sapid|sub[_-]?id|aff(?:iliate)?|pid)=/i;
+
+function isShopeeTrackingLink(value) {
+  let u;
+  try { u = new URL(String(value || '').trim()); } catch (_) { return false; }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+  const host = u.hostname.toLowerCase();
+  if (SHOPEE_TRACK_HOST.test(host)) return true;              // shortlink tracking: luôn hợp lệ
+  if (SHOPEE_HOST.test(host)) return SHOPEE_TRACK_PARAM.test(u.search); // shopee.vn chỉ nhận khi có tham số affiliate
+  return false;
+}
+
 function extractShopeeLinks(text) {
   const out = [];
   const seen = new Set();
@@ -2483,9 +2498,7 @@ function extractShopeeLinks(text) {
   let m;
   while ((m = re.exec(String(text || ''))) !== null) {
     const url = m[0].replace(/[),.;]+$/, '');
-    let host = '';
-    try { host = new URL(url).hostname.toLowerCase(); } catch (_) { continue; }
-    if (!/(^|\.)(shope\.ee|shp\.ee|shopee\.vn)$/.test(host)) continue;
+    if (!isShopeeTrackingLink(url)) continue;
     if (seen.has(url)) continue;
     seen.add(url);
     out.push(url);
@@ -2566,8 +2579,17 @@ router.post('/admin/aff-seed', async (req, res) => {
     const body = req.body || {};
     const current = await getAffSeedConfig();
     let links = current.links;
+    let dropped = 0;
     if (Array.isArray(body.links)) {
-      links = body.links.filter(u => typeof u === 'string' && /^https?:\/\//i.test(u.trim())).map(u => u.trim());
+      const seen = new Set();
+      links = [];
+      for (const raw of body.links) {
+        if (typeof raw !== 'string') continue;
+        const u = raw.trim();
+        if (!isShopeeTrackingLink(u) || seen.has(u)) { dropped++; continue; }
+        seen.add(u);
+        links.push(u);
+      }
     }
     const cfg = normalizeAffSeed({
       ...current,
@@ -2578,7 +2600,8 @@ router.post('/admin/aff-seed', async (req, res) => {
         : (Number(body.cursor) || current.cursor)
     });
     await dbService.updateSettings({ aff_seed: cfg });
-    res.json({ status: true, message: 'Đã lưu cấu hình Affiliate Shopee!', data: cfg });
+    const dropNote = dropped ? ` (bỏ ${dropped} link không có tracking hoặc trùng)` : '';
+    res.json({ status: true, message: 'Đã lưu cấu hình Affiliate Shopee!' + dropNote, data: cfg });
   } catch (err) {
     res.status(500).json({ status: false, message: 'Lỗi lưu cấu hình affiliate' });
   }
@@ -2598,9 +2621,11 @@ router.post('/admin/aff-seed/import', async (req, res) => {
     const merged = replace ? found : Array.from(new Set([...current.links, ...found]));
     const cfg = normalizeAffSeed({ ...current, links: merged, cursor: current.cursor % merged.length });
     await dbService.updateSettings({ aff_seed: cfg });
+    const allUrls = (String(text).match(/https?:\/\/[^\s,"'<>]+/gi) || []).length;
+    const skipped = Math.max(0, allUrls - found.length);
     res.json({
       status: true,
-      message: `Đã nhận ${found.length} link Shopee. Tổng danh sách xoay vòng: ${merged.length}.`,
+      message: `Đã nhận ${found.length} link tracking${skipped ? ` (bỏ ${skipped} link không có tracking)` : ''}. Tổng danh sách xoay vòng: ${merged.length}.`,
       data: cfg
     });
   } catch (err) {
