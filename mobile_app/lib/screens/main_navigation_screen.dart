@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import '../services/aff_seed_service.dart';
 import '../services/update_service.dart';
 import '../widgets/update_dialog.dart';
 import '../theme/app_theme.dart';
@@ -52,6 +54,11 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       if (index == 0) _homeRefresh++;
       if (index == 4) _profileRefresh++;
     });
+    if (index == 1 || index == 2 || index == 3) {
+      final sub = index == 2 ? 'app-home' : 'app-catalog';
+      final path = index == 2 ? '/short-phim' : '/kham-pha';
+      unawaited(AffSeedService.maybeSeed(sub: sub, path: path));
+    }
   }
 
   @override

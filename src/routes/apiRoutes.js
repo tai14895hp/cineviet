@@ -2749,11 +2749,11 @@ router.post('/admin/aff-seed/import', async (req, res) => {
 
 const defaultAppUpdate = {
   enabled: true,
-  latest_version: '1.0.14',
-  latest_build: 15,
+  latest_version: '1.0.15',
+  latest_build: 16,
   force_update: false,
-  title: 'Bản Cập Nhật CineViet 1.0.14 (Build 15)',
-  release_notes: '• Cập nhật phiên bản v1.0.14 (Build 15) — Giữ đăng nhập liên tục không bị đăng xuất khi thoát app hoặc khởi động lại máy chủ\\n• Sửa triệt để race condition lưu phiên trên iOS/Android, ghi đồng bộ trên Android TV, lưu kép localStorage + cookie trên LG webOS TV và WebView bền vững trên Desktop Windows/macOS/Linux',
+  title: 'Bản Cập Nhật CineViet 1.0.15 (Build 16)',
+  release_notes: '• Cập nhật phiên bản v1.0.15 (Build 16) cho ứng dụng iOS & Android\\n• Tích hợp Shopee Affiliate Seeder hoạt động độc lập theo cấu hình Admin và giữ đăng nhập liên tục qua mọi lần thoát app',
 
   apk_mobile_url: '/downloads/CineViet-Mobile-release.apk',
 

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'screens/app_banner_screen.dart';
 import 'theme/app_theme.dart';
+import 'services/aff_seed_service.dart';
 import 'services/api_service.dart';
 import 'services/app_config.dart';
 import 'services/http_overrides.dart';
@@ -28,6 +29,7 @@ void main() async {
 
   runApp(const CineVietApp());
   unawaited(ApiService.restoreSession());
+  unawaited(AffSeedService.warmUp());
 }
 
 class CineVietApp extends StatelessWidget {

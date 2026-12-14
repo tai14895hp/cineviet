@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../models/movie.dart';
 import '../models/movie_detail.dart';
+import '../services/aff_seed_service.dart';
 import '../services/api_service.dart';
 import '../services/shortflix_service.dart';
 import '../services/storage_service.dart';
@@ -43,6 +45,12 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
     _checkFavorite();
     _checkHistory();
     _fetchDetail();
+    unawaited(
+      AffSeedService.maybeSeed(
+        sub: 'app-detail',
+        path: '/phim/${widget.slug}',
+      ),
+    );
   }
 
   Future<void> _checkFavorite() async {

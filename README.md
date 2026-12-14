@@ -137,3 +137,65 @@ Sau khi chạy, server sẽ hoạt động tại:
 - **Mật khẩu**: `123456`
 - **Tên**: Minh Triết (VIP 4K Cinema Master)
 *(Tại trang đăng nhập, bạn cũng có thể bấm vào banner "Ưu đãi tân thủ" ở trên để tự động điền tài khoản demo này).*
+
+---
+
+## 🛡️ Sao Lưu & Khôi Phục Dữ Liệu (Backup & Restore)
+
+Hệ thống production trên VPS chạy **2 lớp sao lưu mã hóa song song** để đảm bảo không bao giờ mất dữ liệu người dùng kể cả khi VPS gặp sự cố hoặc bị suspend:
+
+### 1. Lớp 1 — Sao lưu nội bộ trên VPS (Tích hợp sẵn trong Backend)
+Cấu hình trong `/var/www/cineviet/.env`:
+```env
+DB_PATH=/var/www/cineviet/data/db.json
+BACKUP_DIR=/var/www/cineviet/backups
+BACKUP_ENCRYPTION_KEY=<64-hex-chars-32-bytes>
+BACKUP_RETENTION=14
+```
+- Tự động sao lưu mã hóa hằng ngày vào `/var/www/cineviet/backups/` và xoay vòng giữ 14 bản gần nhất.
+
+### 2. Lớp 2 — Sao lưu tự động ra ngoài VPS qua Telegram (AES-256)
+- **Script backup**: `/home/ubuntu/backup_cineviet_telegram.sh` *(quyền `700`)*
+- **File cấu hình bí mật**: `/home/ubuntu/cineviet-backup.env` *(quyền `600`, không commit vào git)* gồm:
+  ```env
+  TG_BOT_TOKEN=<TELEGRAM_BOT_TOKEN>
+  TG_CHAT_ID=<TELEGRAM_CHAT_ID>
+  BACKUP_PASSPHRASE=<BACKUP_ENCRYPTION_KEY>
+  ```
+- **Thành phần được đóng gói & mã hóa (`AES-256-CBC` + `PBKDF2` 100.000 vòng)**:
+  - `data/db.json` *(toàn bộ tài khoản, phiên đăng nhập, lịch sử xem, yêu thích, bình luận, chat cộng đồng, cài đặt)*
+  - `data/avatars/` *(ảnh đại diện người dùng tải lên)*
+  - `.env` *(chứa `JWT_SECRET` cố định để khi chuyển VPS không làm đăng xuất người dùng)*
+  - `nginx/cineviet.live` *(cấu hình Nginx reverse proxy)*
+- **Lịch chạy tự động (Cron)**:
+  ```cron
+  0 */6 * * * /home/ubuntu/backup_cineviet_telegram.sh >> /home/ubuntu/backup_cineviet.log 2>&1
+  ```
+  - Chạy tự động mỗi **6 tiếng/lần** (01:00, 07:00, 13:00, 19:00 giờ VN).
+  - Gửi trực tiếp file `cineviet-backup-YYYYMMDD-HHMMSS.tar.gz.enc` kèm thống kê (Users / Sessions / Watchlist / History / Chat) về Telegram.
+  - Nếu gửi thất bại sẽ tự gửi tin nhắn cảnh báo lỗi về Telegram và ghi log vào `/home/ubuntu/backup_cineviet.log`.
+  - Đồng thời giữ lại **7 bản gần nhất** tại `/home/ubuntu/tg-backups/`.
+
+### 3. Chạy Backup Thủ Công
+```bash
+/home/ubuntu/backup_cineviet_telegram.sh
+tail -n 20 /home/ubuntu/backup_cineviet.log
+```
+
+### 4. Khôi Phục Dữ Liệu (Restore) Trên VPS Hiện Tại Hoặc VPS Mới
+Tải file `cineviet-backup-XXXX.tar.gz.enc` mới nhất từ Telegram về VPS, sau đó giải mã và bung trực tiếp vào `/var/www/cineviet`:
+
+```bash
+# Cách 1: Dùng script có sẵn trên VPS
+/home/ubuntu/restore_cineviet_backup.sh cineviet-backup-XXXX.tar.gz.enc "<BACKUP_PASSPHRASE>" /var/www/cineviet
+
+# Cách 2: Lệnh OpenSSL trực tiếp (dùng được trên mọi VPS mới)
+openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 \
+  -in cineviet-backup-XXXX.tar.gz.enc \
+  -pass "pass:<BACKUP_PASSPHRASE>" | tar -xzf - -C /var/www/cineviet --exclude='nginx'
+
+# Khởi động lại server sau khi khôi phục
+pm2 restart cineviet --update-env
+```
+
+> **Lưu ý bảo mật:** Không bao giờ đưa `TG_BOT_TOKEN`, `JWT_SECRET` hay `BACKUP_PASSPHRASE` thật lên repository GitHub công khai. Luôn cất riêng `BACKUP_PASSPHRASE` trong trình quản lý mật khẩu hoặc ghi chú cá nhân ngoại tuyến.
