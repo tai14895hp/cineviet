@@ -1,7 +1,7 @@
 {
-  "version": "1.0.14",
-  "build": 15,
-  "notes": "• Cập nhật phiên bản v1.0.14 (Build 15) — Giữ đăng nhập liên tục qua mọi lần thoát app, cập nhật và khởi động lại máy chủ\n• Gia cố lưu phiên trên Windows, macOS, Linux, iOS, Android, Android TV & LG webOS TV",
+  "version": "1.0.15",
+  "build": 16,
+  "notes": "• Cập nhật phiên bản v1.0.15 (Build 16) đồng bộ toàn bộ nền tảng Android, iOS, Android TV, LG webOS TV và Desktop Windows/macOS/Linux\n• Giữ đăng nhập liên tục qua mọi lần thoát app và tích hợp Shopee Affiliate Seeder trên iOS/Android",
   "windows_url": "https://cineviet.live/downloads/CineViet-Desktop-Setup-Windows-x64.exe",
   "macos_url": "https://cineviet.live/downloads/CineViet-Desktop-macOS.dmg",
   "linux_url": "https://cineviet.live/downloads/CineViet-Desktop-Linux-x64.AppImage"
