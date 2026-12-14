@@ -1486,6 +1486,15 @@
                   <input id="setting-aff-seed-csv" type="file" accept=".csv,.txt,text/csv,text/plain" class="hidden" multiple>
                   <span id="aff-seed-csv-hint" class="text-[11px] text-on-surface-variant">Chỉ nhận link có tracking (shope.ee / s.shopee.vn). URL <code>shopee.vn/shop/…</code> trơn sẽ bị bỏ. Tải nhiều file liên tiếp được — danh sách tự gộp, không giới hạn.</span>
                 </div>
+                <div class="flex flex-wrap items-center gap-3 mt-2">
+                  <label class="text-[11px] text-on-surface-variant flex items-center gap-1.5">Hoa hồng tối thiểu (%)
+                    <input id="setting-aff-seed-min-commission" type="number" min="0" max="100" step="0.5" value="10" class="w-20 p-1.5 rounded-lg bg-surface-container-high text-on-surface text-xs border border-surface-container-highest focus:outline-none focus:ring-1 focus:ring-primary" />
+                  </label>
+                  <label class="text-[11px] text-on-surface-variant flex items-center gap-1.5">Giữ tối đa (link)
+                    <input id="setting-aff-seed-top-n" type="number" min="1" max="2000" value="40" class="w-20 p-1.5 rounded-lg bg-surface-container-high text-on-surface text-xs border border-surface-container-highest focus:outline-none focus:ring-1 focus:ring-primary" />
+                  </label>
+                  <span class="text-[11px] text-on-surface-variant">Tự bỏ link hết hạn + trùng shop, xếp theo hoa hồng cao nhất trước khi gộp.</span>
+                </div>
               </div>
 
               <div>

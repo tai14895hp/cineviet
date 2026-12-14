@@ -2506,6 +2506,82 @@ function extractShopeeLinks(text) {
   return out;
 }
 
+// --- Bóc & xếp hạng ưu đãi từ CSV export của Shopee Affiliate ---
+function parseCsvRows(text) {
+  const rows = [];
+  let row = [], field = '', inQ = false;
+  const s = String(text || '').replace(/^﻿/, '');
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (inQ) {
+      if (c === '"') {
+        if (s[i + 1] === '"') { field += '"'; i++; } else { inQ = false; }
+      } else field += c;
+    } else if (c === '"') inQ = true;
+    else if (c === ',') { row.push(field); field = ''; }
+    else if (c === '\n') { row.push(field); rows.push(row); row = []; field = ''; }
+    else if (c === '\r') { /* skip */ }
+    else field += c;
+  }
+  if (field.length || row.length) { row.push(field); rows.push(row); }
+  return rows;
+}
+
+function parseVnPercent(value) {
+  const m = String(value || '').match(/(\d+(?:[.,]\d+)?)/);
+  if (!m) return 0;
+  let s = m[1];
+  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  return parseFloat(s) || 0;
+}
+
+// Trả về danh sách offer đã bóc, hoặc null nếu CSV không có cột hoa hồng (không phải export ưu đãi)
+function parseOfferRows(rows) {
+  let hi = -1, cols = null;
+  for (let i = 0; i < Math.min(rows.length, 12); i++) {
+    const r = rows[i].map(x => String(x).trim().toLowerCase());
+    const ci = r.findIndex(x => x.includes('hoa hồng'));
+    if (ci !== -1) {
+      hi = i;
+      const idx = (name) => r.findIndex(x => x === name || x.includes(name));
+      cols = {
+        name: idx('tên ưu đãi'),
+        time: idx('thời gian ưu đãi'),
+        commission: ci,
+        tracking: idx('tracking link'),
+        offer: idx('link ưu đãi')
+      };
+      break;
+    }
+  }
+  if (hi === -1 || !cols) return null;
+
+  const today = new Date().toISOString().slice(0, 10);
+  const out = [];
+  for (let i = hi + 1; i < rows.length; i++) {
+    const r = rows[i];
+    if (!r || r.length < 2) continue;
+    const linkCol = cols.tracking >= 0 ? cols.tracking : cols.offer;
+    const link = String(r[linkCol] || '').trim();
+    if (!isShopeeTrackingLink(link)) continue;
+
+    const commission = parseVnPercent(cols.commission >= 0 ? r[cols.commission] : '');
+    const timeStr = cols.time >= 0 ? String(r[cols.time] || '') : '';
+    const dates = timeStr.match(/\d{4}-\d{2}-\d{2}/g) || [];
+    const unlimited = /không giới hạn/i.test(timeStr);
+    const expired = dates.length >= 2 ? (dates[1] < today) : false;
+    const offer = cols.offer >= 0 ? String(r[cols.offer] || '') : '';
+    const shopMatch = offer.match(/\/shop\/(\d+)/);
+    const shopId = shopMatch ? shopMatch[1] : '';
+
+    out.push({
+      name: cols.name >= 0 ? String(r[cols.name] || '').trim() : '',
+      commission, unlimited, expired, link, shopId
+    });
+  }
+  return out;
+}
+
 async function getAffSeedConfig() {
   try {
     const settings = await dbService.getSettings();
@@ -2612,9 +2688,43 @@ router.post('/admin/aff-seed/import', async (req, res) => {
   try {
     const body = req.body || {};
     const text = typeof body.csv === 'string' ? body.csv : (typeof body.text === 'string' ? body.text : '');
-    const found = extractShopeeLinks(text);
+
+    let found;
+    let note = '';
+    if (Array.isArray(body.links)) {
+      const seen = new Set();
+      found = [];
+      for (const raw of body.links) {
+        if (typeof raw !== 'string') continue;
+        const u = raw.trim();
+        if (!isShopeeTrackingLink(u) || seen.has(u)) continue;
+        seen.add(u); found.push(u);
+      }
+    } else {
+      const offers = parseOfferRows(parseCsvRows(text));
+      if (offers && offers.length) {
+        const minC = Math.max(0, Number(body.min_commission) || 0);
+        const topN = Math.max(1, Math.min(2000, Number(body.top_n) || 200));
+        const expired = offers.filter(o => o.expired).length;
+        const seen = new Set();
+        found = offers
+          .filter(o => !o.expired && o.commission >= minC)
+          .sort((a, b) => b.commission - a.commission)
+          .filter(o => {
+            const k = o.shopId || o.link;
+            if (seen.has(k)) return false;
+            seen.add(k); return true;
+          })
+          .slice(0, topN)
+          .map(o => o.link);
+        note = ` Xét ${offers.length} ưu đãi, bỏ ${expired} hết hạn, lọc ≥${minC}% và trùng shop → giữ ${found.length}`;
+      } else {
+        found = extractShopeeLinks(text);
+      }
+    }
+
     if (!found.length) {
-      return res.status(400).json({ status: false, message: 'Không tìm thấy link Shopee (shope.ee / s.shopee.vn / shopee.vn).' });
+      return res.status(400).json({ status: false, message: 'Không có link tracking hợp lệ sau khi lọc (thử hạ mức hoa hồng tối thiểu).' });
     }
     const current = await getAffSeedConfig();
     const replace = body.replace === true || body.replace === 'true';
@@ -2622,10 +2732,10 @@ router.post('/admin/aff-seed/import', async (req, res) => {
     const cfg = normalizeAffSeed({ ...current, links: merged, cursor: current.cursor % merged.length });
     await dbService.updateSettings({ aff_seed: cfg });
     const allUrls = (String(text).match(/https?:\/\/[^\s,"'<>]+/gi) || []).length;
-    const skipped = Math.max(0, allUrls - found.length);
+    const skipped = note ? 0 : Math.max(0, allUrls - found.length);
     res.json({
       status: true,
-      message: `Đã nhận ${found.length} link tracking${skipped ? ` (bỏ ${skipped} link không có tracking)` : ''}. Tổng danh sách xoay vòng: ${merged.length}.`,
+      message: `Đã nhận ${found.length} link tracking${note || (skipped ? ` (bỏ ${skipped} link không có tracking)` : '')}. Tổng danh sách xoay vòng: ${merged.length}.`,
       data: cfg
     });
   } catch (err) {

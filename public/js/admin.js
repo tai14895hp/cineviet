@@ -1177,23 +1177,26 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!files.length) return;
     const hint = document.getElementById('aff-seed-csv-hint');
     try {
-      let ok = 0, fail = 0;
-      for (const file of files) {
-        try {
-          const text = await file.text();
-          const res = await API.importAdminAffSeedCsv(text, false);
-          if (res?.status) ok++; else fail++;
-        } catch (_) { fail++; }
+      const texts = await Promise.all(files.map(f => f.text().catch(() => '')));
+      const joined = texts.join('\n');
+      const minCommission = Number(document.getElementById('setting-aff-seed-min-commission')?.value);
+      const topN = Number(document.getElementById('setting-aff-seed-top-n')?.value);
+      const res = await API.importAdminAffSeedCsv(joined, false, {
+        min_commission: Number.isFinite(minCommission) ? minCommission : 0,
+        top_n: (Number.isFinite(topN) && topN > 0) ? topN : 40
+      });
+      if (res?.status) {
+        const links = (res.data && res.data.links) || [];
+        const ta = document.getElementById('setting-aff-seed-links');
+        if (ta) ta.value = links.join('\n');
+        window.__affSeedState = { ...(window.__affSeedState || {}), ...(res.data || {}) };
+        await reloadAffStats();
+        const msg = `${files.length} file → ${res.message || `tổng ${links.length} link.`}`;
+        if (hint) hint.textContent = msg;
+        if (window.showToast) window.showToast(res.message || 'Import CSV thành công!');
+      } else {
+        throw new Error(res?.message || 'Không có link hợp lệ sau khi lọc');
       }
-      const aff = await API.getAdminAffSeed('all');
-      const links = (aff && aff.links) || [];
-      const ta = document.getElementById('setting-aff-seed-links');
-      if (ta) ta.value = links.join('\n');
-      window.__affSeedState = { ...(window.__affSeedState || {}), ...(aff || {}) };
-      refreshAffStat(aff);
-      const msg = `Đã nhập ${ok} file${fail ? `, lỗi ${fail} file` : ''}. Tổng danh sách xoay vòng: ${links.length} link.`;
-      if (hint) hint.textContent = msg;
-      if (window.showToast) window.showToast(msg);
     } catch (err) {
       if (hint) hint.textContent = err.message || 'Import thất bại.';
       if (window.showToast) window.showToast(err.message || 'Import CSV thất bại', 'error');

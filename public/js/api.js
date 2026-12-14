@@ -536,10 +536,10 @@ const API = {
     });
   },
 
-  async importAdminAffSeedCsv(csv, replace) {
+  async importAdminAffSeedCsv(csv, replace, opts) {
     return this.request('/api/admin/aff-seed/import', {
       method: 'POST',
-      body: JSON.stringify({ csv, replace: !!replace })
+      body: JSON.stringify({ csv, replace: !!replace, ...(opts || {}) })
     });
   },
 
