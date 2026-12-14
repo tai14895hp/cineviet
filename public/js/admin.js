@@ -1173,23 +1173,27 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   document.getElementById('setting-aff-seed-csv')?.addEventListener('change', async (ev) => {
-    const file = ev.target.files && ev.target.files[0];
-    if (!file) return;
+    const files = Array.from(ev.target.files || []);
+    if (!files.length) return;
     const hint = document.getElementById('aff-seed-csv-hint');
     try {
-      const text = await file.text();
-      const res = await API.importAdminAffSeedCsv(text, false);
-      if (res?.status) {
-        const links = (res.data && res.data.links) || [];
-        const ta = document.getElementById('setting-aff-seed-links');
-        if (ta) ta.value = links.join('\n');
-        window.__affSeedState = { ...(window.__affSeedState || {}), ...(res.data || {}) };
-        await reloadAffStats();
-        if (hint) hint.textContent = res.message || `Đã nhận ${links.length} link.`;
-        if (window.showToast) window.showToast(res.message || 'Import CSV thành công!');
-      } else {
-        throw new Error(res?.message || 'File không có link Shopee hợp lệ');
+      let ok = 0, fail = 0;
+      for (const file of files) {
+        try {
+          const text = await file.text();
+          const res = await API.importAdminAffSeedCsv(text, false);
+          if (res?.status) ok++; else fail++;
+        } catch (_) { fail++; }
       }
+      const aff = await API.getAdminAffSeed('all');
+      const links = (aff && aff.links) || [];
+      const ta = document.getElementById('setting-aff-seed-links');
+      if (ta) ta.value = links.join('\n');
+      window.__affSeedState = { ...(window.__affSeedState || {}), ...(aff || {}) };
+      refreshAffStat(aff);
+      const msg = `Đã nhập ${ok} file${fail ? `, lỗi ${fail} file` : ''}. Tổng danh sách xoay vòng: ${links.length} link.`;
+      if (hint) hint.textContent = msg;
+      if (window.showToast) window.showToast(msg);
     } catch (err) {
       if (hint) hint.textContent = err.message || 'Import thất bại.';
       if (window.showToast) window.showToast(err.message || 'Import CSV thất bại', 'error');
