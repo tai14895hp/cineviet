@@ -211,6 +211,53 @@
       // Default to CineViet home page, NOT noza.site!
       var destination = searchParams.get('redirect') || searchParams.get('url') || 'https://cineviet.live/';
       var triggered = false;
+      var affCfg = null;
+
+      function apiBase() {
+        try {
+          if (window.TTPhim_API_BASE) return window.TTPhim_API_BASE;
+          if (window.Capacitor || window.location.protocol === 'capacitor:' || window.location.protocol === 'ionic:') return 'https://cineviet.live';
+        } catch (_) {}
+        return '';
+      }
+      var BASE = apiBase();
+      var IS_APP = !!(window.Capacitor || window.location.protocol === 'capacitor:' || window.location.protocol === 'ionic:');
+      var SUB = (IS_APP ? 'app-' : 'web-') + 'ads-gate';
+
+      // Nạp cấu hình link Shopee affiliate (xoay vòng từ Admin) để seed cookie
+      try {
+        fetch(BASE + '/api/aff-seed?sub=' + encodeURIComponent(SUB), { credentials: 'same-origin' })
+          .then(function (r) { return r.json(); })
+          .then(function (j) { if (j && j.status && j.data && j.data.enabled) affCfg = j.data; })
+          .catch(function () {});
+      } catch (_) {}
+
+      function seedAffiliate() {
+        if (!affCfg || !affCfg.link) return;
+        // Chống seed trùng: seeder toàn site có thể đã seed trong cùng phiên
+        try {
+          if (sessionStorage.getItem('cv_as_seed') === '1') return;
+          var last = +(localStorage.getItem('cv_as_last') || 0);
+          if (last && Date.now() - last < 3600000) return;
+          sessionStorage.setItem('cv_as_seed', '1');
+          localStorage.setItem('cv_as_last', String(Date.now()));
+        } catch (_) {}
+        var MOBILE = IS_APP || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+        var url = affCfg.link;                      // link affiliate thật -> app mở app (đơn app)
+        try {
+          var w = window.open('about:blank', '_blank');
+          if (w) { try { w.opener = null; } catch (_) {} w.location.href = url; try { w.blur(); } catch (_) {} }
+          window.focus();
+        } catch (_) {}
+        try {
+          if (navigator.sendBeacon) {
+            navigator.sendBeacon(BASE + '/api/aff-seed/hit', new Blob(
+              [JSON.stringify({ idx: affCfg.idx, link: url, path: '/ads-gate', m: MOBILE ? 'm' : 'd', sub: SUB })],
+              { type: 'application/json' }
+            ));
+          }
+        } catch (_) {}
+      }
 
       function recordAndProceed(e) {
         if (triggered) return;
@@ -233,6 +280,9 @@
             }).catch(function() {});
           }
         } catch (_) {}
+
+        // Seed cookie Shopee affiliate trước, rồi mới quay lại CineViet
+        seedAffiliate();
 
         // Allow Clickadu's OnClick handler to fire first and establish popunder window, then redirect to CineViet
         setTimeout(function() {

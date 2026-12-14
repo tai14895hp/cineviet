@@ -728,6 +728,24 @@ document.addEventListener('DOMContentLoaded', async () => {
         console.warn('[CineViet Admin] Failed to load popunder config:', pErr);
       }
 
+      // Load Shopee Affiliate Seeder config
+      try {
+        const aff = (await API.getAdminAffSeed()) || {};
+        window.__affSeedState = aff;
+        const aEnabledEl = document.getElementById('setting-aff-seed-enabled');
+        const aLinksEl = document.getElementById('setting-aff-seed-links');
+        const aCapEl = document.getElementById('setting-aff-seed-cap');
+        const aSubFilterEl = document.getElementById('aff-seed-sub-filter');
+
+        if (aEnabledEl) aEnabledEl.checked = aff.enabled === true;
+        if (aLinksEl) aLinksEl.value = Array.isArray(aff.links) ? aff.links.join('\n') : '';
+        if (aCapEl) aCapEl.value = aff.cap_hours != null ? aff.cap_hours : 12;
+        if (aSubFilterEl && !aSubFilterEl.value) aSubFilterEl.value = 'all';
+        refreshAffStat(aff);
+      } catch (affErr) {
+        console.warn('[CineViet Admin] Failed to load aff-seed config:', affErr);
+      }
+
       // Load In-App Update config
       try {
         const appUpdate = currentSettings.app_update || (await API.getAdminAppUpdate()) || {};
@@ -1053,6 +1071,133 @@ document.addEventListener('DOMContentLoaded', async () => {
     } catch (_) {}
   });
 
+  // --- Shopee Affiliate Seeder ---
+  function readAffLinksFromTextarea() {
+    const el = document.getElementById('setting-aff-seed-links');
+    if (!el) return [];
+    return el.value.split('\n').map(v => v.trim()).filter(v => /^https?:\/\//i.test(v));
+  }
+
+  function renderAffBreakdown(rows) {
+    const el = document.getElementById('aff-seed-breakdown');
+    if (!el) return;
+    if (!Array.isArray(rows) || rows.length === 0) {
+      el.innerHTML = '<p class="text-[11px] text-on-surface-variant px-2 py-1">Chưa có dữ liệu seed.</p>';
+      return;
+    }
+    const head = '<div class="grid grid-cols-12 gap-2 px-2 py-1 text-[10px] uppercase font-bold text-on-surface-variant/70 border-b border-surface-container-highest/50"><span class="col-span-5">Vị trí</span><span class="col-span-2 text-right">Tổng</span><span class="col-span-2 text-right">Hôm nay</span><span class="col-span-3 text-right">7 ngày</span></div>';
+    const body = rows.map(r => {
+      const sub = String(r.sub || 'other');
+      return `<div class="grid grid-cols-12 gap-2 px-2 py-1.5 items-center border-b border-surface-container-highest/20">
+        <span class="col-span-5 font-mono text-on-surface truncate" title="${sub}">${sub}</span>
+        <span class="col-span-2 text-right font-semibold text-on-surface">${r.total || 0}</span>
+        <span class="col-span-2 text-right text-on-surface-variant">${r.today || 0}</span>
+        <span class="col-span-3 text-right text-on-surface-variant">${r.last_7d || 0}</span>
+      </div>`;
+    }).join('');
+    el.innerHTML = head + body;
+  }
+
+  function refreshAffStat(aff) {
+    const aStatEl = document.getElementById('stat-aff-seed');
+    if (!aff) return;
+    const st = aff.stats || {};
+    const links = (aff.links || []).length;
+    if (aStatEl) {
+      const prefix = (st.sub && st.sub !== 'all') ? `[${st.sub}] ` : '';
+      aStatEl.textContent = `${prefix}Đã seed: ${st.total || 0} • Hôm nay: ${st.today || 0} • 7 ngày: ${st.last_7d || 0} • ${links} link`;
+    }
+    renderAffBreakdown(st.sub_breakdown);
+  }
+
+  async function reloadAffStats() {
+    try {
+      const sel = document.getElementById('aff-seed-sub-filter');
+      const sub = sel ? sel.value : 'all';
+      const aff = await API.getAdminAffSeed(sub);
+      if (aff) {
+        window.__affSeedState = { ...(window.__affSeedState || {}), ...(aff || {}) };
+        refreshAffStat(aff);
+      }
+    } catch (_) {}
+  }
+
+  document.getElementById('aff-seed-sub-filter')?.addEventListener('change', reloadAffStats);
+
+  document.getElementById('btn-save-aff-seed')?.addEventListener('click', async () => {
+    const saveBtn = document.getElementById('btn-save-aff-seed');
+    try {
+      saveBtn.disabled = true;
+      const payload = {
+        enabled: document.getElementById('setting-aff-seed-enabled')?.checked || false,
+        links: readAffLinksFromTextarea(),
+        cap_hours: Number(document.getElementById('setting-aff-seed-cap')?.value) || 12
+      };
+      const res = await API.updateAdminAffSeed(payload);
+      if (res?.status) {
+        window.__affSeedState = { ...(window.__affSeedState || {}), ...(res.data || payload) };
+        await reloadAffStats();
+        if (window.showToast) window.showToast(`Đã lưu seeder Affiliate Shopee! (${(res.data?.links || payload.links).length} link xoay vòng)`);
+        else alert('Đã lưu cấu hình Seeder Affiliate Shopee!');
+      } else {
+        throw new Error(res?.message || 'Lỗi lưu cấu hình affiliate');
+      }
+    } catch (err) {
+      if (window.showToast) window.showToast(err.message || 'Lỗi lưu cấu hình affiliate', 'error');
+      else alert(err.message || 'Lỗi lưu cấu hình affiliate');
+    } finally {
+      saveBtn.disabled = false;
+    }
+  });
+
+  document.getElementById('btn-reset-aff-cursor')?.addEventListener('click', async () => {
+    try {
+      const res = await API.updateAdminAffSeed({ reset_cursor: true });
+      if (res?.status && window.showToast) window.showToast('Đã đặt lại vòng xoay về link đầu tiên.');
+    } catch (err) {
+      if (window.showToast) window.showToast('Lỗi đặt lại vòng xoay', 'error');
+    }
+  });
+
+  document.getElementById('btn-test-aff-seed')?.addEventListener('click', async () => {
+    try {
+      const res = await fetch('/api/aff-seed', { credentials: 'same-origin' }).then(r => r.json());
+      const data = res?.data;
+      if (!data || !data.enabled || !data.link) {
+        if (window.showToast) window.showToast('Seeder đang tắt hoặc chưa có link. Lưu cấu hình trước.', 'error');
+        return;
+      }
+      window.open(data.link, '_blank', 'noopener');
+      if (window.showToast) window.showToast(`Link xoay vòng #${data.idx + 1}/${data.total}: đã mở thử.`);
+    } catch (_) {}
+  });
+
+  document.getElementById('setting-aff-seed-csv')?.addEventListener('change', async (ev) => {
+    const file = ev.target.files && ev.target.files[0];
+    if (!file) return;
+    const hint = document.getElementById('aff-seed-csv-hint');
+    try {
+      const text = await file.text();
+      const res = await API.importAdminAffSeedCsv(text, false);
+      if (res?.status) {
+        const links = (res.data && res.data.links) || [];
+        const ta = document.getElementById('setting-aff-seed-links');
+        if (ta) ta.value = links.join('\n');
+        window.__affSeedState = { ...(window.__affSeedState || {}), ...(res.data || {}) };
+        await reloadAffStats();
+        if (hint) hint.textContent = res.message || `Đã nhận ${links.length} link.`;
+        if (window.showToast) window.showToast(res.message || 'Import CSV thành công!');
+      } else {
+        throw new Error(res?.message || 'File không có link Shopee hợp lệ');
+      }
+    } catch (err) {
+      if (hint) hint.textContent = err.message || 'Import thất bại.';
+      if (window.showToast) window.showToast(err.message || 'Import CSV thất bại', 'error');
+    } finally {
+      ev.target.value = '';
+    }
+  });
+
   // --- In-App Update Save Handler ---
   document.getElementById('btn-save-app-update')?.addEventListener('click', async () => {
     const saveBtn = document.getElementById('btn-save-app-update');
@@ -1100,6 +1245,13 @@ document.addEventListener('DOMContentLoaded', async () => {
           enabled: document.getElementById('setting-popunder-enabled')?.checked ?? true,
           clocid: document.getElementById('setting-popunder-clocid')?.value.trim() || '2119458',
           frequency_minutes: Math.max(1, Math.min(1440, Number(document.getElementById('setting-popunder-frequency')?.value) || 30))
+        };
+      }
+      if (document.getElementById('setting-aff-seed-enabled')) {
+        payload.aff_seed = {
+          enabled: document.getElementById('setting-aff-seed-enabled')?.checked || false,
+          links: readAffLinksFromTextarea(),
+          cap_hours: Math.max(1, Math.min(720, Number(document.getElementById('setting-aff-seed-cap')?.value) || 12))
         };
       }
       if (document.getElementById('setting-app-ad-enabled')) {

@@ -903,6 +903,101 @@ class DbService {
       recent_clicks: metrics.recent_clicks || []
     };
   }
+
+  // --- Shopee Affiliate Seed Tracking (hỗ trợ tách theo sub/placement) ---
+  async recordAffSeed({ path = '/', m = '', idx = 0, link = '', sub = 'other' } = {}) {
+    const db = await this.read();
+    if (!db.aff_seed_stats) {
+      db.aff_seed_stats = {
+        total: 0,
+        by_platform: { desktop: 0, mobile: 0 },
+        by_sub: {},
+        by_date: {},
+        by_sub_date: {},
+        recent: []
+      };
+    }
+    const s = db.aff_seed_stats;
+    s.by_sub = s.by_sub || {};
+    s.by_date = s.by_date || {};
+    s.by_sub_date = s.by_sub_date || {};
+    s.recent = s.recent || [];
+
+    const platKey = m === 'm' ? 'mobile' : 'desktop';
+    const subKey = String(sub || 'other').slice(0, 40) || 'other';
+    const todayStr = new Date().toISOString().slice(0, 10);
+
+    s.total = (s.total || 0) + 1;
+    s.by_platform[platKey] = (s.by_platform[platKey] || 0) + 1;
+    s.by_sub[subKey] = (s.by_sub[subKey] || 0) + 1;
+    s.by_date[todayStr] = (s.by_date[todayStr] || 0) + 1;
+    if (!s.by_sub_date[subKey]) s.by_sub_date[subKey] = {};
+    s.by_sub_date[subKey][todayStr] = (s.by_sub_date[subKey][todayStr] || 0) + 1;
+
+    s.recent.unshift({
+      timestamp: new Date().toISOString(),
+      platform: platKey,
+      sub: subKey,
+      path: String(path || '/').slice(0, 120),
+      idx: Number(idx) || 0,
+      link: String(link || '').slice(0, 200)
+    });
+    if (s.recent.length > 80) s.recent = s.recent.slice(0, 80);
+
+    await this.write(db);
+    return s;
+  }
+
+  async getAffSeedStats(sub) {
+    const db = await this.read();
+    const s = db.aff_seed_stats || {
+      total: 0, by_platform: { desktop: 0, mobile: 0 },
+      by_sub: {}, by_date: {}, by_sub_date: {}, recent: []
+    };
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const nowMs = Date.now();
+    const last7Dates = [];
+    for (let i = 0; i < 7; i++) last7Dates.push(new Date(nowMs - i * 86400000).toISOString().slice(0, 10));
+
+    const filter = (typeof sub === 'string' && sub.trim() && sub.trim() !== 'all') ? sub.trim() : '';
+    if (filter) {
+      const byd = (s.by_sub_date && s.by_sub_date[filter]) || {};
+      let last7 = 0;
+      for (const d of last7Dates) last7 += (byd[d] || 0);
+      const totalScoped = (s.by_sub && s.by_sub[filter]) || 0;
+      return {
+        sub: filter,
+        total: totalScoped,
+        today: byd[todayStr] || 0,
+        last_7d: last7,
+        by_platform: s.by_platform || { desktop: 0, mobile: 0 },
+        by_sub: s.by_sub || {},
+        sub_breakdown: [{ sub: filter, total: totalScoped, today: byd[todayStr] || 0, last_7d: last7 }],
+        recent: (s.recent || []).filter(r => r.sub === filter).slice(0, 40)
+      };
+    }
+
+    let last7 = 0;
+    for (const d of last7Dates) last7 += ((s.by_date && s.by_date[d]) || 0);
+    const bySub = s.by_sub || {};
+    const bySubDate = s.by_sub_date || {};
+    const sub_breakdown = Object.keys(bySub).map(name => {
+      const byd = bySubDate[name] || {};
+      let l7 = 0;
+      for (const d of last7Dates) l7 += (byd[d] || 0);
+      return { sub: name, total: bySub[name] || 0, today: byd[todayStr] || 0, last_7d: l7 };
+    }).sort((a, b) => b.total - a.total);
+    return {
+      sub: 'all',
+      total: s.total || 0,
+      today: (s.by_date && s.by_date[todayStr]) || 0,
+      last_7d: last7,
+      by_platform: s.by_platform || { desktop: 0, mobile: 0 },
+      by_sub: bySub,
+      sub_breakdown,
+      recent: (s.recent || []).slice(0, 40)
+    };
+  }
 }
 
 module.exports = new DbService();

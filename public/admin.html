@@ -1433,6 +1433,94 @@
             </div>
           </div>
 
+          <!-- Shopee Affiliate Cookie Seeder (xoay vòng link) -->
+          <div class="p-6 rounded-2xl bg-surface-container border border-surface-container-highest/60 space-y-4 lg:col-span-2">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-surface-container-highest/60 pb-3">
+              <div>
+                <h3 class="font-display font-bold text-lg text-on-surface flex items-center gap-2">
+                  <span class="material-symbols-outlined text-primary">link</span> Seeder Cookie Affiliate Shopee (Xoay Vòng Link)
+                </h3>
+                <p class="text-xs text-on-surface-variant mt-1">Bắt click điều hướng đầu tiên mỗi phiên để mở tab nền Shopee (set cookie affiliate). Dán tay hoặc tải CSV — hệ thống tự xoay vòng. Khi bật mục này, Clickadu sẽ tự động tắt.</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <select id="aff-seed-sub-filter" class="px-3 py-1.5 rounded-full bg-surface-container-high text-on-surface text-xs border border-surface-container-highest focus:outline-none focus:ring-1 focus:ring-primary">
+                  <option value="all">Tất cả vị trí</option>
+                  <option value="web-home">Web · Trang chủ</option>
+                  <option value="web-catalog">Web · Danh sách</option>
+                  <option value="web-detail">Web · Chi tiết phim</option>
+                  <option value="web-watch">Web · Xem phim</option>
+                  <option value="web-short">Web · Short phim</option>
+                  <option value="web-ads-gate">Web · Ads-gate</option>
+                  <option value="app-home">App · Trang chủ</option>
+                  <option value="app-catalog">App · Danh sách</option>
+                  <option value="app-detail">App · Chi tiết</option>
+                  <option value="app-watch">App · Xem phim</option>
+                  <option value="app-ads-gate">App · Ads-gate</option>
+                </select>
+                <span id="stat-aff-seed" class="px-2.5 py-1 rounded-full bg-surface-container-high text-on-surface-variant border border-surface-container-highest text-xs font-semibold whitespace-nowrap">Chưa tải</span>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div class="flex items-center justify-between p-3 rounded-xl bg-surface-container-high border border-surface-container-highest/40 md:col-span-2">
+                <div>
+                  <span class="text-sm font-bold text-on-surface block">Kích hoạt seeder Affiliate Shopee</span>
+                  <span class="text-xs text-on-surface-variant">Bật để bẫy cookie Shopee ở click đầu tiên. Tự động tắt Clickadu để tránh 2 popup cùng lúc.</span>
+                </div>
+                <label class="relative inline-flex items-center cursor-pointer">
+                  <input id="setting-aff-seed-enabled" type="checkbox" class="sr-only peer">
+                  <div class="w-11 h-6 bg-surface-container-highest peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                </label>
+              </div>
+
+              <div class="md:col-span-2">
+                <div class="flex items-center justify-between mb-1">
+                  <label class="block text-xs font-bold text-on-surface-variant uppercase">Danh sách link Shopee (mỗi dòng 1 link — hỗ trợ shope.ee / s.shopee.vn / shopee.vn)</label>
+                  <span class="text-[11px] text-on-surface-variant">Sẽ xoay vòng theo thứ tự</span>
+                </div>
+                <textarea id="setting-aff-seed-links" rows="7" spellcheck="false" class="w-full p-3 rounded-xl bg-surface-container-high text-on-surface text-sm border border-surface-container-highest focus:outline-none focus:ring-1 focus:ring-primary font-mono resize-y" placeholder="https://shope.ee/xxxxxxxx&#10;https://shope.ee/yyyyyyyy&#10;https://s.shopee.vn/zzzzzzzz"></textarea>
+                <div class="flex flex-wrap items-center gap-2 mt-2">
+                  <label for="setting-aff-seed-csv" class="px-4 py-2 rounded-xl bg-surface-container-high hover:bg-surface-container-highest text-on-surface text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer">
+                    <span class="material-symbols-outlined text-[16px]">upload_file</span> Tải file CSV / TXT
+                  </label>
+                  <input id="setting-aff-seed-csv" type="file" accept=".csv,.txt,text/csv,text/plain" class="hidden">
+                  <span id="aff-seed-csv-hint" class="text-[11px] text-on-surface-variant">File CSV chỉ cần chứa link, cột nào cũng được — hệ thống tự bóc tách.</span>
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold text-on-surface-variant uppercase mb-1">Giãn cách seed tối thiểu (giờ)</label>
+                <input id="setting-aff-seed-cap" type="number" min="1" max="720" class="w-full p-3 rounded-xl bg-surface-container-high text-on-surface text-sm border border-surface-container-highest focus:outline-none focus:ring-1 focus:ring-primary" placeholder="12" />
+                <span class="text-[11px] text-on-surface-variant mt-1 block">Mỗi user chỉ bị seed lại sau khoảng này. 12h = cân bằng, 24h = an toàn nhất.</span>
+              </div>
+
+              <div class="md:col-span-2 p-3 rounded-xl bg-surface-container-high/60 border border-surface-container-highest/40">
+                <span class="text-xs text-on-surface-variant block"><b class="text-on-surface">Web</b> mở link affiliate ở tab nền → desktop ra <b class="text-on-surface">đơn web</b>. <b class="text-on-surface">App</b> mở link affiliate thẳng vào app Shopee → <b class="text-on-surface">đơn app</b> (qua ads-gate). Cả hai dùng chung danh sách link xoay vòng ở trên; chọn ô "vị trí" ở góc phải để xem thống kê web/app riêng.</span>
+              </div>
+              <div class="md:col-span-2">
+                <div class="flex items-center justify-between mb-1">
+                  <span class="text-xs font-bold text-on-surface-variant uppercase">Thống kê seed theo vị trí</span>
+                  <span class="text-[11px] text-on-surface-variant">Web ăn web · App ăn app</span>
+                </div>
+                <div id="aff-seed-breakdown" class="rounded-xl bg-surface-container-high border border-surface-container-highest/40 p-2 max-h-64 overflow-y-auto text-xs">
+                  <p class="text-[11px] text-on-surface-variant px-2 py-1">Chưa có dữ liệu seed.</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="pt-2 flex flex-wrap items-center gap-3">
+              <button id="btn-save-aff-seed" type="button" class="px-6 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-white font-bold text-sm flex items-center gap-2 shadow-lg shadow-primary/20 transition-all cursor-pointer">
+                <span class="material-symbols-outlined text-[18px]">save</span> Lưu Cấu Hình Seeder
+              </button>
+              <button id="btn-reset-aff-cursor" type="button" class="px-4 py-2.5 rounded-xl bg-surface-container-high hover:bg-surface-container-highest text-on-surface-variant text-sm font-semibold flex items-center gap-1.5 transition-all cursor-pointer">
+                <span class="material-symbols-outlined text-[18px]">restart_alt</span> Đặt lại vòng xoay
+              </button>
+              <button id="btn-test-aff-seed" type="button" class="px-4 py-2.5 rounded-xl bg-surface-container-high hover:bg-surface-container-highest text-on-surface-variant text-sm font-semibold flex items-center gap-1.5 transition-all cursor-pointer" title="Mở thử link xoay vòng hiện tại để kiểm tra">
+                <span class="material-symbols-outlined text-[18px]">open_in_new</span> Test link hiện tại
+              </button>
+            </div>
+          </div>
+
           <!-- In-App Version Update Management (Mobile APK, Android TV APK & iOS) -->
           <div class="p-6 rounded-2xl bg-surface-container border border-surface-container-highest/60 space-y-4 lg:col-span-2">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-surface-container-highest/60 pb-3">

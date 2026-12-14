@@ -39,7 +39,19 @@
     initNotifications();
     initAnnouncement();
     initPopunderScript();
+    initAffSeed();
   });
+
+  function initAffSeed() {
+    try {
+      if (!document.querySelector('script[src*="aff-seed.js"]')) {
+        const s = document.createElement('script');
+        s.src = '/js/aff-seed.js';
+        s.async = true;
+        document.head.appendChild(s);
+      }
+    } catch (_) {}
+  }
 
   function initPopunderScript() {
     try {

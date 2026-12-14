@@ -2370,7 +2370,7 @@ router.post('/admin/app-banner', async (req, res) => {
 // --- Popunder / OnClick Ads Management ---
 
 const defaultPopunderAds = {
-  enabled: true,
+  enabled: false,
   provider: 'clickadu',
   clocid: '2119458',
   frequency_minutes: 30,
@@ -2383,6 +2383,10 @@ router.get('/popunder-ads', async (req, res) => {
   try {
     const settings = await dbService.getSettings();
     const popunder = { ...defaultPopunderAds, ...(settings.popunder_ads || {}) };
+    // Khi bật seeder Affiliate Shopee thì tắt hẳn Clickadu (một click = một popup, tránh xếp chồng)
+    if (settings.aff_seed && settings.aff_seed.enabled === true) {
+      popunder.enabled = false;
+    }
     res.json({ status: true, data: popunder });
   } catch (err) {
     res.status(500).json({ status: false, message: 'Lỗi tải cấu hình popunder' });
@@ -2438,6 +2442,169 @@ router.post('/admin/popunder-ads', async (req, res) => {
     res.json({ status: true, message: 'Đã lưu cấu hình quảng cáo Popunder thành công!', data: popunder_ads });
   } catch (err) {
     res.status(500).json({ status: false, message: 'Lỗi lưu cấu hình quảng cáo Popunder' });
+  }
+});
+
+// --- Shopee Affiliate Cookie Seeder (xoay vòng link từ Admin / CSV) ---
+
+const defaultAffSeed = {
+  enabled: false,
+  links: [],
+  cursor: 0,
+  cap_hours: 12,
+  updated_at: 0
+};
+
+function normalizeAffSeed(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const links = Array.isArray(src.links)
+    ? src.links.filter(u => typeof u === 'string' && /^https?:\/\//i.test(u.trim())).map(u => u.trim())
+    : [];
+  return {
+    ...defaultAffSeed,
+    ...src,
+    links,
+    cursor: Math.max(0, Number(src.cursor) || 0),
+    cap_hours: Math.max(1, Math.min(720, Number(src.cap_hours) || 12)),
+    enabled: src.enabled === true || src.enabled === 'true'
+  };
+}
+
+// sub = vị trí đặt (placement) để tách thống kê: home/detail/watch/catalog/short/ads-gate/app...
+function sanitizeSub(raw) {
+  const s = String(raw || 'other').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+  return s.slice(0, 40) || 'other';
+}
+
+function extractShopeeLinks(text) {
+  const out = [];
+  const seen = new Set();
+  const re = /https?:\/\/[^\s,"'<>]+/gi;
+  let m;
+  while ((m = re.exec(String(text || ''))) !== null) {
+    const url = m[0].replace(/[),.;]+$/, '');
+    let host = '';
+    try { host = new URL(url).hostname.toLowerCase(); } catch (_) { continue; }
+    if (!/(^|\.)(shope\.ee|shp\.ee|shopee\.vn)$/.test(host)) continue;
+    if (seen.has(url)) continue;
+    seen.add(url);
+    out.push(url);
+  }
+  return out;
+}
+
+async function getAffSeedConfig() {
+  try {
+    const settings = await dbService.getSettings();
+    return normalizeAffSeed(settings.aff_seed || {});
+  } catch (_) {
+    return { ...defaultAffSeed };
+  }
+}
+
+// Public: trả về 1 link theo vòng xoay (cursor chỉ tăng khi client xác nhận đã seed)
+// ?sub=<placement> để ghi nhận nguồn seed (home/detail/watch/catalog/short/ads-gate/app...)
+router.get('/aff-seed', async (req, res) => {
+  try {
+    const cfg = await getAffSeedConfig();
+    const sub = sanitizeSub(req.query.sub);
+    res.set('Cache-Control', 'no-store');
+    if (!cfg.enabled || cfg.links.length === 0) {
+      return res.json({ status: true, data: { enabled: false, sub } });
+    }
+    const idx = cfg.cursor % cfg.links.length;
+    res.json({
+      status: true,
+      data: {
+        enabled: true,
+        link: cfg.links[idx],
+        idx,
+        total: cfg.links.length,
+        cap_hours: cfg.cap_hours,
+        sub
+      }
+    });
+  } catch (err) {
+    res.status(500).json({ status: false, message: 'Lỗi tải cấu hình affiliate' });
+  }
+});
+
+// Public: client báo đã seed -> xoay sang link kế tiếp + ghi log theo sub
+router.post('/aff-seed/hit', async (req, res) => {
+  try {
+    const { idx, path: p, m, link, sub } = req.body || {};
+    const cfg = await getAffSeedConfig();
+    if (cfg.links.length) {
+      const next = (Math.max(0, Number(idx) || 0) + 1) % cfg.links.length;
+      await dbService.updateSettings({ aff_seed: { ...cfg, cursor: next } });
+    }
+    if (typeof dbService.recordAffSeed === 'function') {
+      try { await dbService.recordAffSeed({ path: p, m, idx: Number(idx) || 0, link, sub: sanitizeSub(sub) }); } catch (_) {}
+    }
+    res.json({ status: true });
+  } catch (err) {
+    res.json({ status: false });
+  }
+});
+
+// Admin: đọc cấu hình đầy đủ + thống kê seed (lọc theo ?sub=)
+router.get('/admin/aff-seed', async (req, res) => {
+  try {
+    const cfg = await getAffSeedConfig();
+    const stats = typeof dbService.getAffSeedStats === 'function'
+      ? await dbService.getAffSeedStats(req.query.sub)
+      : null;
+    res.json({ status: true, data: { ...cfg, stats } });
+  } catch (err) {
+    res.status(500).json({ status: false, message: 'Lỗi tải cấu hình affiliate' });
+  }
+});
+
+// Admin: lưu cấu hình (dán tay trong textarea hoặc gửi mảng links)
+router.post('/admin/aff-seed', async (req, res) => {
+  try {
+    const body = req.body || {};
+    const current = await getAffSeedConfig();
+    let links = current.links;
+    if (Array.isArray(body.links)) {
+      links = body.links.filter(u => typeof u === 'string' && /^https?:\/\//i.test(u.trim())).map(u => u.trim());
+    }
+    const cfg = normalizeAffSeed({
+      ...current,
+      ...body,
+      links,
+      cursor: body.reset_cursor === true || body.reset_cursor === 'true'
+        ? 0
+        : (Number(body.cursor) || current.cursor)
+    });
+    await dbService.updateSettings({ aff_seed: cfg });
+    res.json({ status: true, message: 'Đã lưu cấu hình Affiliate Shopee!', data: cfg });
+  } catch (err) {
+    res.status(500).json({ status: false, message: 'Lỗi lưu cấu hình affiliate' });
+  }
+});
+
+// Admin: import CSV / text thô -> bóc mọi link Shopee, gộp vào danh sách xoay vòng
+router.post('/admin/aff-seed/import', async (req, res) => {
+  try {
+    const body = req.body || {};
+    const text = typeof body.csv === 'string' ? body.csv : (typeof body.text === 'string' ? body.text : '');
+    const found = extractShopeeLinks(text);
+    if (!found.length) {
+      return res.status(400).json({ status: false, message: 'Không tìm thấy link Shopee (shope.ee / s.shopee.vn / shopee.vn).' });
+    }
+    const current = await getAffSeedConfig();
+    const replace = body.replace === true || body.replace === 'true';
+    const merged = replace ? found : Array.from(new Set([...current.links, ...found]));
+    const cfg = normalizeAffSeed({ ...current, links: merged, cursor: current.cursor % merged.length });
+    await dbService.updateSettings({ aff_seed: cfg });
+    res.json({
+      status: true,
+      message: `Đã nhận ${found.length} link Shopee. Tổng danh sách xoay vòng: ${merged.length}.`,
+      data: cfg
+    });
+  } catch (err) {
+    res.status(500).json({ status: false, message: 'Lỗi import CSV' });
   }
 });
 

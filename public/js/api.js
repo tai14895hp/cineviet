@@ -523,6 +523,26 @@ const API = {
     });
   },
 
+  async getAdminAffSeed(sub) {
+    const q = (typeof sub === 'string' && sub && sub !== 'all') ? ('?sub=' + encodeURIComponent(sub)) : '';
+    const res = await this.request('/api/admin/aff-seed' + q);
+    return res.data;
+  },
+
+  async updateAdminAffSeed(data) {
+    return this.request('/api/admin/aff-seed', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    });
+  },
+
+  async importAdminAffSeedCsv(csv, replace) {
+    return this.request('/api/admin/aff-seed/import', {
+      method: 'POST',
+      body: JSON.stringify({ csv, replace: !!replace })
+    });
+  },
+
   async getAdminPopunderStats() {
     const res = await this.request('/api/admin/popunder-stats');
     return res.data;
