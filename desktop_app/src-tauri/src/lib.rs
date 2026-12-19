@@ -13,9 +13,9 @@ use tauri_plugin_opener::OpenerExt;
 const DEFAULT_ORIGIN: &str = "https://cineviet.live";
 const TELEGRAM_URL: &str = "https://t.me/cinevietlivee";
 const SUPPORT_MAILTO: &str = "mailto:admin@cineviet.live";
-const RELEASES_URL: &str = "https://github.com/harryzikko/ttphim/releases/tag/latest";
+const RELEASES_URL: &str = "https://github.com/tai14895hp/cineviet/releases/tag/latest";
 const UPDATE_MANIFEST_URL: &str =
-    "https://github.com/harryzikko/ttphim/releases/download/latest/desktop-version.json";
+    "https://github.com/tai14895hp/cineviet/releases/download/latest/desktop-version.json";
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

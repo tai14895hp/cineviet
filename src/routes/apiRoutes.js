@@ -274,22 +274,100 @@ router.get('/stream/proxy', async (req, res) => {
   await hlsProxyService.handleSegmentRequest(req, res, target);
 });
 
-// Home Page Aggregated Feed
+// Strict-allowlist WebP Poster Thumbnail Optimizer (shrinks 500-800KB phimimg posters to ~15KB WebP)
+const IMG_OPT_HOSTS = new Set(['phimimg.com', 'img.phimapi.com']);
+const IMG_OPT_WIDTHS = new Set([180, 320, 480]);
+const imgOptMemCache = new Map();
+const imgOptInFlight = new Map();
+const IMG_OPT_DIR = path.join(require('os').tmpdir(), 'cv_img_cache');
+const IMG_OPT_MAX_MEM = 250;
 
-router.get('/home', async (req, res) => {
+router.get('/img', async (req, res) => {
+  const rawUrl = String(req.query.u || '').trim();
+  const reqW = parseInt(req.query.w, 10);
+  const width = IMG_OPT_WIDTHS.has(reqW) ? reqW : 320;
+  let parsed;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return res.status(400).end();
+  }
+  if (parsed.protocol !== 'https:' || !IMG_OPT_HOSTS.has(parsed.hostname.toLowerCase())) {
+    return res.status(403).end();
+  }
+  const cacheKey = crypto.createHash('sha1').update(`${width}|${parsed.href}`).digest('hex');
+  const sendBuf = (buf) => {
+    res.set('Content-Type', 'image/webp');
+    res.set('Cache-Control', 'public, max-age=604800, immutable');
+    return res.send(buf);
+  };
+  if (imgOptMemCache.has(cacheKey)) {
+    return sendBuf(imgOptMemCache.get(cacheKey));
+  }
+  const diskPath = path.join(IMG_OPT_DIR, `${cacheKey}.webp`);
+  try {
+    const buf = await fsPromises.readFile(diskPath);
+    if (imgOptMemCache.size >= IMG_OPT_MAX_MEM) imgOptMemCache.delete(imgOptMemCache.keys().next().value);
+    imgOptMemCache.set(cacheKey, buf);
+    return sendBuf(buf);
+  } catch (_) {}
 
   try {
-
-    const [data, settings] = await Promise.all([kkphimService.getHomeData(), dbService.getSettings()]);
-
-    res.json({ status: true, data: await require('../services/featuredArtwork').prepareHome(data, settings) });
-
-  } catch (err) {
-
-    res.status(500).json({ status: false, message: 'Lỗi tải dữ liệu trang chủ', error: err.message });
-
+    let promise = imgOptInFlight.get(cacheKey);
+    if (!promise) {
+      promise = (async () => {
+        const sharp = require('sharp');
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 5000);
+        try {
+          const upstream = await fetch(parsed.href, {
+            signal: ctrl.signal,
+            headers: { 'User-Agent': 'CineViet-ImageOptimizer/1.0' }
+          });
+          if (!upstream.ok) throw new Error(`HTTP ${upstream.status}`);
+          const input = Buffer.from(await upstream.arrayBuffer());
+          const out = await sharp(input)
+            .resize({ width, withoutEnlargement: true })
+            .webp({ quality: 74, effort: 3 })
+            .toBuffer();
+          fsPromises.mkdir(IMG_OPT_DIR, { recursive: true })
+            .then(() => fsPromises.writeFile(diskPath, out))
+            .catch(() => {});
+          if (imgOptMemCache.size >= IMG_OPT_MAX_MEM) imgOptMemCache.delete(imgOptMemCache.keys().next().value);
+          imgOptMemCache.set(cacheKey, out);
+          return out;
+        } finally {
+          clearTimeout(timer);
+        }
+      })().finally(() => imgOptInFlight.delete(cacheKey));
+      imgOptInFlight.set(cacheKey, promise);
+    }
+    const buf = await promise;
+    return sendBuf(buf);
+  } catch (_) {
+    return res.redirect(302, parsed.href);
   }
+});
 
+// Home Page Aggregated Feed (30s micro-cache for prepared payload)
+let homeApiCache = { payload: null, key: '', expiresAt: 0 };
+router.get('/home', async (req, res) => {
+  try {
+    const [data, settings] = await Promise.all([kkphimService.getHomeData(), dbService.getSettings()]);
+    const now = Date.now();
+    const key = `${data?.spotlights?.[0]?.slug || ''}|${data?.latest?.[0]?.slug || ''}|${JSON.stringify(settings?.featured_slugs || [])}`;
+    if (homeApiCache.payload && homeApiCache.key === key && now < homeApiCache.expiresAt) {
+      res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
+      return res.json(homeApiCache.payload);
+    }
+    const prepared = await require('../services/featuredArtwork').prepareHome(data, settings);
+    const payload = { status: true, data: prepared };
+    homeApiCache = { payload, key, expiresAt: now + 30000 };
+    res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
+    res.json(payload);
+  } catch (err) {
+    res.status(500).json({ status: false, message: 'Lỗi tải dữ liệu trang chủ', error: err.message });
+  }
 });
 
 
@@ -2749,11 +2827,11 @@ router.post('/admin/aff-seed/import', async (req, res) => {
 
 const defaultAppUpdate = {
   enabled: true,
-  latest_version: '1.0.15',
-  latest_build: 16,
+  latest_version: '1.0.16',
+  latest_build: 17,
   force_update: false,
-  title: 'Bản Cập Nhật CineViet 1.0.15 (Build 16)',
-  release_notes: '• Cập nhật phiên bản v1.0.15 (Build 16) cho ứng dụng iOS & Android\\n• Tích hợp Shopee Affiliate Seeder hoạt động độc lập theo cấu hình Admin và giữ đăng nhập liên tục qua mọi lần thoát app',
+  title: 'Bản Cập Nhật CineViet 1.0.16 (Build 17)',
+  release_notes: '• Cập nhật phiên bản v1.0.16 (Build 17) cho toàn bộ iOS, Android, Android TV, LG webOS & Desktop\n• Sửa triệt để lỗi tải danh mục & tìm kiếm Song Ngữ và hỗ trợ phát ViCDN HLS trên TV\n• Nâng cấp lọc kết hợp Song Ngữ + Thể loại + Quốc gia và tối ưu tốc độ tải danh mục',
 
   apk_mobile_url: '/downloads/CineViet-Mobile-release.apk',
 
@@ -2828,10 +2906,9 @@ const APP_PACKAGE_TYPES = {
 // Public endpoint for mobile, desktop & TV apps
 
 router.get('/app-update', async (req, res) => {
-
   try {
-
     const settings = await dbService.getSettings();
+    res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
 
     const update = { ...defaultAppUpdate, ...(settings.app_update || {}) };
 

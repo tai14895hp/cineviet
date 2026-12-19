@@ -8,7 +8,7 @@ class AppConfig {
   static bool _hasDiscovered = false;
 
   static const String remoteConfigUrl =
-      'https://raw.githubusercontent.com/harryzikko/ttphim/main/mobile_app/config/endpoints.json';
+      'https://raw.githubusercontent.com/tai14895hp/cineviet/main/mobile_app/config/endpoints.json';
 
   static const List<String> defaultMirrors = [
     'https://cineviet.live',

@@ -47,8 +47,22 @@
       .replace(/"/g, '&quot;');
   }
 
+  function resolveOriginUrl(rawUrl) {
+    if (!rawUrl || typeof rawUrl !== 'string') return '';
+    var s = rawUrl.trim();
+    if (!s) return '';
+    if (s.indexOf('/') === 0 && global.TvApi && typeof global.TvApi.getBaseOrigin === 'function') {
+      return global.TvApi.getBaseOrigin() + s;
+    }
+    return s;
+  }
+
   function extractEmbeddedM3u8(embedUrl) {
     if (!embedUrl || typeof embedUrl !== 'string') return '';
+    var vicdnMatch = embedUrl.match(/\/embed\/vicdn\/([^/?#]+)/);
+    if (vicdnMatch && vicdnMatch[1] && global.TvApi && typeof global.TvApi.getBaseOrigin === 'function') {
+      return global.TvApi.getBaseOrigin() + '/api/stream/vicdn/' + vicdnMatch[1] + '/master.m3u8';
+    }
     var match = embedUrl.match(/(?:url|file)=([^&]+)/i);
     if (match && match[1]) {
       try {
@@ -61,15 +75,18 @@
 
   function preferHlsServers(episodes) {
     var list = Array.isArray(episodes) ? episodes : [];
+    var hasStream = function (srv) {
+      return Array.isArray(srv.server_data) && srv.server_data.some(function (ep) {
+        return ep && ((ep.link_m3u8 && ep.link_m3u8.trim()) || extractEmbeddedM3u8(ep.link_embed));
+      });
+    };
     var kk = list.filter(function (srv) {
       var n = String(srv.server_name || '').toLowerCase();
-      return n.indexOf('nc') === -1 && n.indexOf('nguonc') === -1 && n.indexOf('song ngữ') === -1 && n.indexOf('vicdn') === -1 && n.indexOf('vp') === -1;
+      return hasStream(srv) && n.indexOf('nc') === -1 && n.indexOf('nguonc') === -1 && n.indexOf('song ngữ') === -1 && n.indexOf('vicdn') === -1 && n.indexOf('vp') === -1;
     });
     if (kk.length) return kk;
-    var hasM3u8 = list.filter(function (srv) {
-      return Array.isArray(srv.server_data) && srv.server_data.some(function (ep) { return ep && ep.link_m3u8; });
-    });
-    return hasM3u8.length ? hasM3u8 : list;
+    var playable = list.filter(hasStream);
+    return playable.length ? playable : list;
   }
 
   function showHud() {
@@ -525,7 +542,7 @@
     setStatus('');
     video.classList.add('hidden');
     iframe.classList.remove('hidden');
-    iframe.src = embedUrl;
+    iframe.src = resolveOriginUrl(embedUrl);
   }
 
   function handlePlayerKey(code) {
@@ -581,8 +598,10 @@
     playerState.subtitleUrl = '';
     playerState.playbackRate = 1;
     playerState.movie = opts.movie || {};
-    playerState.servers = playerState.isShort ? [] : preferHlsServers(opts.episodes || []);
-    playerState.serverIndex = Math.max(0, Math.min(opts.serverIndex || 0, Math.max(0, playerState.servers.length - 1)));
+    var rawEpisodes = Array.isArray(opts.episodes) ? opts.episodes : [];
+    var hasExplicitServer = (typeof opts.serverIndex === 'number' && opts.serverIndex >= 0 && opts.serverIndex < rawEpisodes.length);
+    playerState.servers = playerState.isShort ? [] : (hasExplicitServer ? rawEpisodes : preferHlsServers(rawEpisodes));
+    playerState.serverIndex = hasExplicitServer ? opts.serverIndex : 0;
     playerState.onClose = opts.onClose || null;
     playerState.drawerOpen = false;
 

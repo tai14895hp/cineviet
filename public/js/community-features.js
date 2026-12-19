@@ -2,7 +2,7 @@
   'use strict';
 
   var SKIP_PREFIXES = ['/admin', '/operations', '/ads-gate', '/tv'];
-  var CSS_URL = '/css/community-features.css?v=1.0.7';
+  var CSS_URL = '/css/community-features.css?v=1.0.8';
   var CHAT_POLL_MS = 8000;
   var HEARTBEAT_MS = 45000;
   var viewerKeyStorageKey = 'cv_community_viewer_id';
@@ -389,12 +389,23 @@
         '</div>' +
         '<div class="cv-chat-compose" id="cv-chat-compose"></div>' +
       '</div>' +
-      '<button class="cv-chat-fab" id="cv-chat-fab" type="button" aria-label="Mở chat cộng đồng CineViet">' +
+      '<button class="cv-chat-fab" id="cv-chat-fab" type="button" aria-label="Mở chat cộng đồng CineViet" aria-expanded="false" title="Chat Cộng Đồng CineViet">' +
         '<span class="cv-chat-fab-dot" aria-hidden="true"></span>' +
-        '<span class="cv-chat-fab-text">' +
-          '<span class="cv-chat-fab-title">Chat Cộng Đồng</span>' +
-          '<span class="cv-chat-fab-sub" id="cv-fab-status">1 online · 0 phòng</span>' +
+        '<span class="cv-chat-fab-badge" id="cv-fab-count">1</span>' +
+        '<span class="cv-chat-fab-icon" aria-hidden="true">' +
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+            '<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" fill="rgba(56, 189, 248, 0.22)" stroke="#38BDF8"/>' +
+            '<circle cx="9.2" cy="11.8" r="1" fill="#F8FAFC" stroke="none"/>' +
+            '<circle cx="12.2" cy="11.8" r="1" fill="#F8FAFC" stroke="none"/>' +
+            '<circle cx="15.2" cy="11.8" r="1" fill="#F8FAFC" stroke="none"/>' +
+          '</svg>' +
         '</span>' +
+        '<span class="cv-chat-fab-close-icon" aria-hidden="true">' +
+          '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#F8FAFC" stroke-width="2.4" stroke-linecap="round">' +
+            '<path d="M18 6L6 18M6 6l12 12"/>' +
+          '</svg>' +
+        '</span>' +
+        '<span class="cv-chat-fab-tooltip" id="cv-fab-status">Chat Cộng Đồng · 1 online</span>' +
       '</button>';
 
     document.body.appendChild(root);
@@ -406,6 +417,7 @@
     var composeBox = document.getElementById('cv-chat-compose');
     var quickbar = document.getElementById('cv-chat-quickbar');
     var fabStatus = document.getElementById('cv-fab-status');
+    var fabCount = document.getElementById('cv-fab-count');
     var metaText = document.getElementById('cv-chat-meta-text');
     var isOpen = false;
     var serverCanPost = null;
@@ -549,7 +561,9 @@
       var o = Math.max(1, Number(onlineCount || 1));
       var r = Math.max(0, Number(activeRoomsCount || 0));
       var summary = o + ' online · ' + r + ' phòng xem chung';
-      if (fabStatus) fabStatus.textContent = summary;
+      if (fabCount) fabCount.textContent = String(o);
+      if (fabStatus) fabStatus.textContent = 'Chat Cộng Đồng · ' + summary;
+      if (fab) fab.title = 'Chat Cộng Đồng (' + summary + ')';
       if (metaText) metaText.textContent = summary;
     }
 
@@ -603,6 +617,8 @@
       isOpen = !isOpen;
       drawer.classList.toggle('is-open', isOpen);
       drawer.setAttribute('aria-hidden', String(!isOpen));
+      fab.classList.toggle('is-open', isOpen);
+      fab.setAttribute('aria-expanded', String(isOpen));
       if (isOpen) {
         renderComposer(false);
         if (hasLoadedChat) renderMessages(cachedMessages);
@@ -614,6 +630,8 @@
       isOpen = false;
       drawer.classList.remove('is-open');
       drawer.setAttribute('aria-hidden', 'true');
+      fab?.classList.remove('is-open');
+      fab?.setAttribute('aria-expanded', 'false');
     });
 
     sendHeartbeat();

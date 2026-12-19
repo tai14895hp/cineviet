@@ -135,4 +135,36 @@ data class EpisodeItem(
     @SerializedName("filename") val filename: String? = null,
     @SerializedName("link_embed") val linkEmbed: String? = null,
     @SerializedName("link_m3u8") val linkM3u8: String? = null
-)
+) {
+    fun resolveHlsUrl(): String {
+        val m3u8 = linkM3u8?.trim() ?: ""
+        if (m3u8.isNotBlank()) return m3u8
+        val embed = linkEmbed?.trim() ?: ""
+        if (embed.isBlank()) return ""
+
+        val vicdnMatch = Regex("/embed/vicdn/([^/?#]+)").find(embed)?.groupValues?.getOrNull(1)
+        if (!vicdnMatch.isNullOrBlank()) {
+            return "https://cineviet.live/api/stream/vicdn/$vicdnMatch/master.m3u8"
+        }
+
+        val urlMatch = Regex("(?:url|file)=([^&]+)").find(embed)?.groupValues?.getOrNull(1)
+        if (!urlMatch.isNullOrBlank()) {
+            return try {
+                java.net.URLDecoder.decode(urlMatch, "UTF-8")
+            } catch (_: Exception) {
+                ""
+            }
+        }
+        return ""
+    }
+}
+
+fun selectTvPlayableServers(rawEpisodes: List<EpisodeServer>): List<EpisodeServer> {
+    val withHls = rawEpisodes.filter { srv -> srv.serverData.any { it.resolveHlsUrl().isNotBlank() } }
+    if (withHls.isEmpty()) return rawEpisodes
+    val kkphim = withHls.filter { srv ->
+        val name = srv.serverName.lowercase()
+        !name.contains("nc") && !name.contains("nguonc") && !name.contains("song ngữ") && !name.contains("vicdn") && !name.contains("vp") && !name.contains("vodphim")
+    }
+    return kkphim.ifEmpty { withHls }
+}

@@ -1,4 +1,11 @@
 const { safeComment } = require('./htmlSafety');
+function optPosterUrl(url, width = 320) {
+  const raw = String(url || '').trim();
+  if (/^https:\/\/(?:phimimg\.com|img\.phimapi\.com)\//i.test(raw)) {
+    return `/api/img?u=${encodeURIComponent(raw)}&w=${width}`;
+  }
+  return raw;
+}
 function replaceCommentContainer(html, id, content) {
   const opening = new RegExp(`<div\\b[^>]*id="${id}"[^>]*>`, 'i').exec(html);
   if (!opening) return html;
@@ -210,9 +217,15 @@ class TemplateService {
       const escapeArtwork = value => String(value || '').replace(/[&<>"']/g, char => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[char]));
       const imageUrl = value => require('./htmlSafety').safeImageUrl(value) || '';
       const bgUrl = imageUrl(spotlight.hero_backdrop_url || spotlight.thumb_url || spotlight.poster_url);
+      const mobileUrl = imageUrl(spotlight.hero_mobile_custom ? spotlight.banner_mobile : (spotlight.hero_poster_url || spotlight.poster_url || bgUrl));
+      const mobileSrcset = spotlight.hero_mobile_custom ? (spotlight.hero_mobile_srcset || '') : (spotlight.hero_poster_srcset || '');
       if (bgUrl) {
         const srcset = spotlight.hero_backdrop_srcset ? ` srcset="${escapeArtwork(spotlight.hero_backdrop_srcset)}" sizes="(min-width: 1600px) 1600px, 100vw"` : '';
-        html = html.replace(/<img\b(?=[^>]*\bid="hero-backdrop-img-1")[^>]*>/, `<img id="hero-backdrop-img-1" class="hero-artwork-image" src="${escapeArtwork(bgUrl)}"${srcset} alt="${escapeArtwork(spotlight.banner_title || spotlight.name)}" data-hero-fallback="${escapeArtwork(imageUrl(spotlight.hero_backdrop_fallback))}" decoding="async" fetchpriority="high">`);
+        const imgTag = `<img id="hero-backdrop-img-1" class="hero-artwork-image" src="${escapeArtwork(bgUrl)}"${srcset} alt="${escapeArtwork(spotlight.banner_title || spotlight.name)}" data-hero-fallback="${escapeArtwork(imageUrl(spotlight.hero_backdrop_fallback))}" decoding="async" fetchpriority="high">`;
+        const mobileSource = (mobileUrl && mobileUrl !== bgUrl)
+          ? `<source media="(max-width: 767px) and (orientation: portrait)" srcset="${escapeArtwork(mobileSrcset || mobileUrl)}" sizes="(max-width: 450px) 388px, 420px">`
+          : '';
+        html = html.replace(/<img\b(?=[^>]*\bid="hero-backdrop-img-1")[^>]*>/, mobileSource ? `<picture>${mobileSource}${imgTag}</picture>` : imgTag);
       }
 
       // Replace Watch CTA link
@@ -225,7 +238,7 @@ class TemplateService {
       const posterUrl = imageUrl(spotlight.hero_poster_url || spotlight.poster_url || spotlight.thumb_url);
       if (posterUrl) {
         const posterSrcset = spotlight.hero_poster_srcset ? ` srcset="${escapeArtwork(spotlight.hero_poster_srcset)}" sizes="(min-width: 1280px) 280px, (min-width: 768px) 200px, 140px"` : '';
-        html = html.replace(/<img\b(?=[^>]*\bid="hero-poster-img")[^>]*>/, `<img id="hero-poster-img" class="w-full object-contain" src="${escapeArtwork(posterUrl)}"${posterSrcset} alt="Poster phim nổi bật" data-hero-fallback="${escapeArtwork(imageUrl(spotlight.hero_poster_fallback))}" decoding="async">`);
+        html = html.replace(/<img\b(?=[^>]*\bid="hero-poster-img")[^>]*>/, `<img id="hero-poster-img" class="w-full object-contain" src="${escapeArtwork(posterUrl)}"${posterSrcset} alt="Poster phim nổi bật" data-hero-fallback="${escapeArtwork(imageUrl(spotlight.hero_poster_fallback))}" loading="lazy" decoding="async">`);
         html = html.replace(
           /id="hero-poster-card" href="[^"]*"/,
           `id="hero-poster-card" href="/xem-phim/${spotlight.slug}/${spotlight.first_episode_slug || 'tap-1'}"`
@@ -280,7 +293,7 @@ class TemplateService {
       const latestCardsHtml = homeData.latest.slice(0, 12).map(m => `
         <div class="movie-card group relative rounded-xl overflow-hidden bg-surface-container flex flex-col cursor-pointer border border-white/5" onclick="window.location.href='/phim/${m.slug}'">
           <div class="relative w-full aspect-[2/3] overflow-hidden bg-surface-container-high">
-            <img src="${m.poster_url || m.thumb_url}" alt="${m.name}" loading="lazy" class="w-full h-full object-cover transition-transform duration-700 group-hover:scale-108" />
+            <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2 3'%3E%3C/svg%3E" data-src="${optPosterUrl(m.poster_url || m.thumb_url)}" alt="${m.name}" loading="lazy" decoding="async" class="w-full h-full object-cover transition-transform duration-700 group-hover:scale-108" />
             <div class="absolute top-2 left-2 flex flex-col gap-1 z-10 items-start pointer-events-none">
               ${m.has_song_ngu ? `
                 <span class="badge-song-ngu">
@@ -375,8 +388,9 @@ class TemplateService {
     const countries = ['han-quoc', 'trung-quoc', 'au-my', 'nhat-ban'];
     regImages.forEach((img, idx) => {
       if (img) {
-        const reg = new RegExp(`(onclick="window\\.location\\.href='\\/kham-pha\\?country=${countries[idx]}'"><div class="card-bg-layer absolute inset-0 bg-cover bg-center[^"]*" style="background-image: url\\(')[^']*('\\);"><\\/div>)`);
-        html = html.replace(reg, `$1${img}$2`);
+        const opt = optPosterUrl(img, 480);
+        const reg = new RegExp(`(onclick="window\\.location\\.href='\\/kham-pha\\?country=${countries[idx]}'"><div class="card-bg-layer absolute inset-0 bg-cover bg-center[^"]*" data-bg=")[^"]*(")`);
+        html = html.replace(reg, `$1${opt}$2`);
       }
     });
 
@@ -389,8 +403,9 @@ class TemplateService {
     const categories = ['hanh-dong', 'co-trang', 'kinh-di', 'tinh-cam'];
     genImages.forEach((img, idx) => {
       if (img) {
-        const reg = new RegExp(`(onclick="window\\.location\\.href='\\/kham-pha\\?category=${categories[idx]}'"><div class="card-bg-layer absolute inset-0 bg-cover bg-center[^"]*" style="background-image: url\\(')[^']*('\\);"><\\/div>)`);
-        html = html.replace(reg, `$1${img}$2`);
+        const opt = optPosterUrl(img, 480);
+        const reg = new RegExp(`(onclick="window\\.location\\.href='\\/kham-pha\\?category=${categories[idx]}'"><div class="card-bg-layer absolute inset-0 bg-cover bg-center[^"]*" data-bg=")[^"]*(")`);
+        html = html.replace(reg, `$1${opt}$2`);
       }
     });
 
@@ -425,7 +440,7 @@ class TemplateService {
 
             <!-- 2. CINEMA POSTER CARD (Right Block, Never Covers Number) -->
             <div class="relative w-[180px] sm:w-[200px] md:w-[220px] aspect-[2/3] rounded-2xl overflow-hidden bg-surface-container shadow-[0_12px_36px_rgba(0,0,0,0.85)] border border-white/10 transition-all duration-300 group-hover:shadow-[0_18px_48px_rgba(0,0,0,0.95)] group-hover:border-primary/50 shrink-0">
-              <img src="${m.poster_url || m.thumb_url}" alt="${m.name}" loading="lazy" class="w-full h-full object-cover transition-transform duration-700 group-hover:scale-108" />
+              <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2 3'%3E%3C/svg%3E" data-src="${optPosterUrl(m.poster_url || m.thumb_url)}" alt="${m.name}" loading="lazy" decoding="async" class="w-full h-full object-cover transition-transform duration-700 group-hover:scale-108" />
 
               <!-- Corner Rank Badges (Horizontal & Sleek) -->
               <div class="absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5 flex-wrap max-w-[85%] pointer-events-none">
@@ -452,7 +467,7 @@ class TemplateService {
 
               <!-- Bottom Gradient Overlay & Real Metadata -->
               <div class="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-[#0B0B0C] via-[#0B0B0C]/90 to-transparent z-10 flex flex-col gap-1">
-                <h4 class="font-label-md text-label-md font-bold text-on-surface truncate group-hover:text-primary transition-colors">${m.name}</h4>
+                <h3 class="font-label-md text-label-md font-bold text-on-surface truncate group-hover:text-primary transition-colors">${m.name}</h3>
                 <div class="flex items-center justify-between text-on-surface-variant font-body-sm text-[11px]">
                   <span class="flex items-center gap-1.5 text-amber-400 font-bold">
                     <span class="material-symbols-outlined text-[14px] text-primary">visibility</span>
@@ -502,7 +517,7 @@ class TemplateService {
       return `
         <div class="movie-card group relative rounded-xl overflow-hidden bg-surface-container flex flex-col cursor-pointer border border-white/5 w-[155px] sm:w-[175px] md:w-[195px] shrink-0" onclick="window.location.href='/phim/${m.slug}'">
           <div class="relative w-full aspect-[2/3] overflow-hidden bg-surface-container-high">
-            <img src="${m.poster_url || m.thumb_url}" alt="${m.name}" loading="lazy" class="w-full h-full object-cover transition-transform duration-700 group-hover:scale-108" />
+            <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2 3'%3E%3C/svg%3E" data-src="${optPosterUrl(m.poster_url || m.thumb_url)}" alt="${m.name}" loading="lazy" decoding="async" class="w-full h-full object-cover transition-transform duration-700 group-hover:scale-108" />
             <div class="absolute top-2 left-2 flex flex-col gap-1 z-10 items-start pointer-events-none">
               ${songNguBadge}
               ${badgeHtml}

@@ -484,7 +484,7 @@
       ['U', 'V', 'W', 'X', 'Y', 'Z', '0', '1', '2', '3'],
       ['4', '5', '6', '7', '8', '9', '-', '&', '.', ':']
     ];
-    var chips = ['Chiếu rạp', 'Hành động', 'Kinh dị', 'Tình cảm', 'Hàn Quốc', 'Anime', 'Thuyết minh', 'Short Phim'];
+    var chips = ['Song Ngữ', 'Chiếu rạp', 'Hành động', 'Kinh dị', 'Tình cảm', 'Hàn Quốc', 'Anime', 'Thuyết minh', 'Short Phim'];
 
     var kbdHtml = keysRows.map(function (row) {
       return '<div class="tv-kbd-row">' + row.map(function (ch) {
@@ -615,7 +615,11 @@
       }
       updateSearchGrid();
       appState.searchTimer = setTimeout(function () {
-        Api.searchMovies(q).then(function (items) {
+        var norm = q.toLowerCase();
+        var req = (norm === 'song ngữ' || norm === 'song ngu' || norm === 'song-ngu')
+          ? Api.getCatalog('song-ngu', 1, 30)
+          : Api.searchMovies(q);
+        req.then(function (items) {
           appState.searchResults = items || [];
           if (appState.tab === 'search') updateSearchGrid();
         }).catch(function () {});
@@ -672,7 +676,7 @@
         '    <button class="tv-btn tv-btn-primary" id="tv-logout-btn" data-focusable="true">Đăng xuất tài khoản</button>' +
         '  </div>' +
         '  <div class="tv-profile-card">' +
-        '    <div><div style="font-size:19px;font-weight:800;">CineViet LG webOS TV</div><div style="color:#CBD5E1;font-size:14px;margin-top:4px;">Phiên bản v1.0.15 (Build 16) • Giao diện Winter Holiday Cinema</div></div>' +
+        '    <div><div style="font-size:19px;font-weight:800;">CineViet LG webOS TV</div><div style="color:#CBD5E1;font-size:14px;margin-top:4px;">Phiên bản v1.0.16 (Build 17) • Giao diện Winter Holiday Cinema</div></div>' +
         '    <div style="color:#10B981;font-weight:800;font-size:15px;">● Đã đồng bộ</div>' +
         '  </div>' +
         '  <div id="tv-watchlist-mount"><div class="tv-loading-screen" style="height:200px;"><div class="tv-spinner"></div></div></div>' +

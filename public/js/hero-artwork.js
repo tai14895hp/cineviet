@@ -9,8 +9,11 @@
   const backdropLayouts = new Map();
   const responsiveBackdrops = new Map();
   const phonePortrait = () => window.innerWidth < 768 && window.innerHeight > window.innerWidth;
+  function getHost(img) {
+    return img.closest?.('.hero-bg-layer, #hero-poster-card, #m-spotlight-bg') || img.parentElement;
+  }
   function layoutBackdrop(img, mobile) {
-    const host = img.parentElement;
+    const host = getHost(img);
     const { width, height } = host.getBoundingClientRect();
     if (!width || !height || !img.naturalWidth || !img.naturalHeight) return;
     const scale = Math.min(width / img.naturalWidth, height / img.naturalHeight);
@@ -36,7 +39,7 @@
   function setImage(img, options) {
     if (!img) return;
     const { src = '', fallback = '', srcset = '', sizes = '', alt = '' } = options;
-    const host = img.parentElement;
+    const host = getHost(img);
     if (!host.querySelector('.hero-artwork-error')) {
       const error = document.createElement('span');
       error.className = 'hero-artwork-error';
@@ -90,6 +93,7 @@
       img.className = 'hero-artwork-image';
       layer.appendChild(img);
     }
+    layer.querySelectorAll('picture source').forEach(s => s.remove());
     layer.style.backgroundImage = 'none';
     backdropLayouts.set(img, mobile);
     const portrait = phonePortrait(mobile);
@@ -108,12 +112,12 @@
     img.fetchPriority = 'high';
   }
 
-  function setPoster(img, movie) {
+  function setPoster(img, movie, customSizes) {
     setImage(img, {
       src: movie.hero_poster_url || movie.poster_url || movie.thumb_url,
       fallback: movie.hero_poster_fallback || movie.poster_url || movie.thumb_url,
       srcset: movie.hero_poster_srcset || '',
-      sizes: '(min-width: 1280px) 280px, (min-width: 768px) 200px, 140px',
+      sizes: customSizes || '(min-width: 1280px) 280px, (min-width: 768px) 200px, 140px',
       alt: movie.name || ''
     });
   }
@@ -123,7 +127,19 @@
     document.querySelectorAll('#hero-bg-layer-1 img[src], #hero-bg-layer-2 img[src], #m-spotlight-bg img[src], #hero-poster-img[src]').forEach(img => {
       const src = img.getAttribute('src');
       if (!src) return;
-      if (img.classList.contains('hero-artwork-image')) backdropLayouts.set(img, img.parentElement.id === 'm-spotlight-bg');
+      if (img.classList.contains('hero-artwork-image')) backdropLayouts.set(img, getHost(img).id === 'm-spotlight-bg');
+      if (img.closest?.('picture')) {
+        const host = getHost(img);
+        const ready = () => {
+          host.dataset.artworkState = 'ready';
+          host.setAttribute('aria-busy', 'false');
+          setAmbient(host, img.currentSrc || img.src);
+          layoutBackdrop(img, host.id === 'm-spotlight-bg');
+        };
+        if (img.complete && img.naturalWidth > 0) ready();
+        else img.addEventListener('load', ready, { once: true });
+        return;
+      }
       setImage(img, {
         src,
         fallback: img.dataset.heroFallback || '',

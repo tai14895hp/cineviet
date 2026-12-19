@@ -154,7 +154,7 @@ test('public HTML includes Moment Screenshot controls, Watch Party lobby links, 
 
   assert.match(indexHtml, /href="\/xem-chung"/);
   assert.match(indexHtml, /community-features\.js\?v=1\.0\.\d+/);
-  assert.match(indexHtml, /winter-holiday\.js\?v=1\.4\.0/);
+  assert.match(indexHtml, /winter-holiday\.js\?v=1\.4\.\d+/);
   assert.match(watchHtml, /id="btn-screenshot-ep"/);
   assert.match(watchHtml, /community-features\.js\?v=1\.0\.\d+/);
   assert.match(mWatchHtml, /id="m-btn-screenshot-ep"/);
@@ -216,5 +216,53 @@ test('CommunityChatService persists messages to disk and restores them after sim
     assert.equal(restored[0].userName, 'Ngọc Anh');
   } finally {
     try { fs.unlinkSync(persistFile); } catch (_) {}
+  }
+});
+
+test('floating community chat orb toggles open state and updates live online badge count', async () => {
+  const { JSDOM } = require('jsdom');
+  const root = path.resolve(__dirname, '..');
+  const css = fs.readFileSync(path.join(root, 'public/css/community-features.css'), 'utf8');
+  assert.match(css, /\.cv-chat-fab\s*\{[^}]*border-radius:\s*50%/s);
+
+  const dom = new JSDOM('<!doctype html><html><head></head><body></body></html>', {
+    url: 'https://cineviet.live/',
+    runScripts: 'outside-only'
+  });
+  const { window } = dom;
+  window.localStorage.setItem('cv_viewer_id', 'v_bubble_test');
+  window.fetch = async (url) => {
+    const s = String(url);
+    if (s.includes('/api/community/heartbeat')) {
+      return { ok: true, json: async () => ({ status: true, onlineCount: 23, activeRoomsCount: 2 }) };
+    }
+    if (s.includes('/api/community/chat')) {
+      return { ok: true, json: async () => ({ status: true, canPost: false, onlineCount: 23, activeRoomsCount: 2, messages: [] }) };
+    }
+    return { ok: true, json: async () => ({ status: true, data: {} }) };
+  };
+
+  try {
+    window.eval(fs.readFileSync(path.join(root, 'public/js/community-features.js'), 'utf8'));
+    await new Promise(resolve => setTimeout(resolve, 20));
+    const fab = window.document.getElementById('cv-chat-fab');
+    const count = window.document.getElementById('cv-fab-count');
+    const status = window.document.getElementById('cv-fab-status');
+    const drawer = window.document.getElementById('cv-chat-drawer');
+    assert.ok(fab);
+    assert.equal(count.textContent, '23');
+    assert.match(status.textContent, /23 online · 2 phòng xem chung/);
+    assert.equal(fab.getAttribute('aria-expanded'), 'false');
+
+    fab.click();
+    assert.equal(fab.classList.contains('is-open'), true);
+    assert.equal(fab.getAttribute('aria-expanded'), 'true');
+    assert.equal(drawer.classList.contains('is-open'), true);
+
+    window.document.getElementById('cv-chat-close').click();
+    assert.equal(fab.classList.contains('is-open'), false);
+    assert.equal(drawer.classList.contains('is-open'), false);
+  } finally {
+    window.close();
   }
 });

@@ -291,8 +291,25 @@
     video.onplay = () => startProgressTimer();
     video.onpause = () => { saveShortProgress(); stopProgressTimer(); };
 
+    const tryFallbackOrToast = () => {
+      finishLoad();
+      if (server.is_full) {
+        const singleIdx = state.servers.findIndex(s => s && !s.is_full && s.url);
+        if (singleIdx >= 0) {
+          state.serverIndex = singleIdx;
+          state.preferFull = false;
+          renderServerList();
+          renderEpisodes();
+          toast('Bản Full đang quá tải, đã tự động chuyển sang phát Tập lẻ', 'info');
+          attachStreamToVideo(state.servers[singleIdx]);
+          return;
+        }
+      }
+      toast('Không thể phát luồng video này, hãy thử chuyển server khác', 'error');
+    };
+
     if (root.Hls && root.Hls.isSupported()) {
-      const hls = new root.Hls({ enableWorker: true, lowLatencyMode: false });
+      const hls = new root.Hls({ enableWorker: true, lowLatencyMode: false, manifestLoadingTimeOut: 25000 });
       state.hls = hls;
       hls.loadSource(streamUrl);
       hls.attachMedia(video);
@@ -315,16 +332,17 @@
           hls.recoverMediaError();
           return;
         }
-        finishLoad();
-        toast('Không thể phát luồng video này, hãy thử chuyển server khác', 'error');
+        tryFallbackOrToast();
       });
     } else if (video.canPlayType?.('application/vnd.apple.mpegurl')) {
       video.src = streamUrl;
       video.addEventListener('loadedmetadata', finishLoad, { once: true });
+      video.addEventListener('error', tryFallbackOrToast, { once: true });
       const p = video.play?.();
       if (p && typeof p.catch === 'function') p.catch(() => {});
     } else {
       video.src = streamUrl;
+      video.addEventListener('error', tryFallbackOrToast, { once: true });
       finishLoad();
     }
   }

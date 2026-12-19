@@ -364,3 +364,77 @@ test('EpisodeSources renders VodPhim Song Ngu server under Song Ngu tab', () => 
   assert.equal(host.querySelector('[data-source-index="1"]').getAttribute('aria-pressed'), 'true');
   dom.window.close();
 });
+
+test('VodPhim and kkphimService handle Song Ngu with "all" filters, category/format aliases, and "Song Ngu" search keyword', async () => {
+  const vp = loadFreshVodphimService();
+  vp.lastSyncTime = Date.now();
+  const vpMovie = vp.normalizeMovieItem({
+    _id: 'vp-all-1',
+    name: 'Song Ngữ Test All',
+    slug: 'song-ngu-test-all',
+    origin_name: 'Bilingual Test All',
+    type: 'tv',
+    year: 2018,
+    sub: 'multisub',
+    category: [{ slug: 'hanh-dong', name: 'Hành Động' }],
+    country: [{ slug: 'han-quoc', name: 'Hàn Quốc' }]
+  });
+  vp.allMovies = [vpMovie];
+  vp.indexMovie(vpMovie);
+
+  const vpAllRes = await vp.getCatalog({
+    type: 'song-ngu',
+    category: 'all',
+    country: 'all',
+    year: 'all',
+    format: 'all',
+    sort: 'released',
+    page: 1,
+    limit: 24
+  });
+  assert.equal(vpAllRes.items.length, 1);
+  assert.equal(vpAllRes.items[0].slug, 'vp-song-ngu-test-all');
+
+  const vpPre2020 = await vp.getCatalog({ type: 'all', category: 'song-ngu', year: 'pre-2020' });
+  assert.equal(vpPre2020.items.length, 1);
+
+  let vicdnCalls = 0;
+  const kk = loadIsolatedKkphim({
+    vicdnStub: {
+      hasBilingualMatch: () => false,
+      getBilingualServer: async () => null,
+      getMovieDetail: async () => null,
+      searchViCdn: async () => [],
+      getCatalog: async ({ category }) => {
+        vicdnCalls++;
+        assert.notEqual(category, 'song-ngu');
+        return {
+          items: [{
+            id: 'vc-1', slug: 'tv-101', name: 'Phim ViCDN', origin_name: 'ViCDN Film',
+            year: 2026, type: 'series', has_song_ngu: true, source: 'vicdn', tmdb: { id: 101 }
+          }],
+          pagination: { totalItems: 1, totalItemsPerPage: 30, currentPage: 1, totalPages: 1 }
+        };
+      }
+    },
+    nguoncStub: { getMovieDetail: async () => null, getNguoncServers: async () => [] },
+    vodphimStub: vp
+  });
+
+  const byTypeAll = await kk.getCatalog({ type: 'song-ngu', category: 'all', country: 'all', year: 'all', format: 'all', sort: 'updated' });
+  assert.equal(byTypeAll.items.length, 2);
+
+  // Cached hit should not re-query ViCDN
+  const cachedHit = await kk.getCatalog({ type: 'song-ngu', category: 'all', country: 'all', year: 'all', format: 'all', sort: 'updated' });
+  assert.equal(cachedHit.items.length, 2);
+  assert.equal(vicdnCalls, 1);
+
+  const byCategory = await kk.getCatalog({ category: 'song-ngu', page: 1, limit: 10 });
+  assert.equal(byCategory.items.length, 2);
+
+  const byFormat = await kk.getCatalog({ type: 'all', format: 'song-ngu', page: 1, limit: 10 });
+  assert.equal(byFormat.items.length, 2);
+
+  const byKeyword = await kk.quickSearch('Song Ngữ');
+  assert.equal(byKeyword.length, 2);
+});

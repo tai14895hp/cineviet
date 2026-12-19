@@ -14,12 +14,25 @@ function serializeData(data) {
 
 function addHomeData(html, data) {
   const first = data.spotlights?.[0];
-  const image = first?.hero_backdrop_url || first?.thumb_url || first?.poster_url;
-  let hints = '<link rel="preconnect" href="https://phimimg.com" crossorigin><link rel="preconnect" href="https://image.tmdb.org" crossorigin>';
-  if (image && /^https?:\/\//.test(image)) {
-    const escape = value => String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  const desktopImage = first?.hero_backdrop_url || first?.thumb_url || first?.poster_url;
+  const mobileImage = first?.hero_mobile_custom ? first.banner_mobile : (first?.hero_poster_url || first?.poster_url || desktopImage);
+  let hints = '';
+  if (!html.includes('href="https://phimimg.com"')) {
+    hints += '<link rel="preconnect" href="https://phimimg.com" crossorigin>';
+  }
+  if (!html.includes('href="https://image.tmdb.org"')) {
+    hints += '<link rel="preconnect" href="https://image.tmdb.org" crossorigin>';
+  }
+  const escape = value => String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  if (desktopImage && /^https?:\/\//.test(desktopImage)) {
     const responsive = first?.hero_backdrop_srcset ? ` imagesrcset="${escape(first.hero_backdrop_srcset)}" imagesizes="100vw"` : '';
-    hints += `<link rel="preload" as="image" href="${escape(image)}"${responsive} fetchpriority="high">`;
+    const media = (mobileImage && mobileImage !== desktopImage) ? ' media="(min-width: 768px)"' : '';
+    hints += `<link rel="preload" as="image" href="${escape(desktopImage)}"${responsive}${media} fetchpriority="high">`;
+  }
+  if (mobileImage && mobileImage !== desktopImage && /^https?:\/\//.test(mobileImage)) {
+    const mobileSrcset = first?.hero_mobile_custom ? (first?.hero_mobile_srcset || '') : (first?.hero_poster_srcset || '');
+    const responsive = mobileSrcset ? ` imagesrcset="${escape(mobileSrcset)}" imagesizes="(max-width: 450px) 388px, 420px"` : '';
+    hints += `<link rel="preload" as="image" href="${escape(mobileImage)}"${responsive} media="(max-width: 767px) and (orientation: portrait)" fetchpriority="high">`;
   }
   return html.replace('</head>', `${hints}</head>`)
     .replace('</body>', `<script id="home-data" type="application/json">${serializeData(data)}</script></body>`);

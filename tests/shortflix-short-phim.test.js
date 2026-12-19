@@ -339,7 +339,7 @@ test('public/short-phim.html renders grid + 9:16 player safely against XSS and h
     assert.equal(headerShortPill.getAttribute('href'), '/short-phim');
     assert.equal(headerShortPill.classList.contains('is-active'), true);
     const indexHtml = fs.readFileSync(path.join(__dirname, '../public/index.html'), 'utf8');
-    assert.ok(indexHtml.includes('/js/header.js?v=3.6.0'));
+    assert.ok(indexHtml.includes('/js/header.js?v=3.6.1'));
     assert.ok(indexHtml.includes('/css/custom.css?v=3.2.2'));
 
     // Check XSS safety in grid & poster error fallback (ep1 -> visual badge)
@@ -516,4 +516,77 @@ test('ShortflixService supports direct shortflix.net HTML parsing, detail API an
   assert.ok(merged.includes('https://cdn2.nsstorage.space/seg1.ts'));
   assert.ok(merged.includes('https://cdn2.nsstorage.space/seg2.ts'));
   assert.ok(merged.includes('#EXT-X-DISCONTINUITY'));
+});
+
+test('ShortflixService retries transient detail failures, serves stale cache on outage and bounds playlist concurrency', async () => {
+  let detailCalls = 0;
+  let playlistCalls = 0;
+  let peakConcurrency = 0;
+  let activePlaylists = 0;
+  let failAllDetails = false;
+
+  const service = new ShortflixService({
+    baseUrl: 'https://www.shortflix.net',
+    fetcher: async (url) => {
+      const s = String(url);
+      if (s.includes('/meta/series/')) {
+        throw new Error('shortflix.net must never fall through to non-existent workers.dev /meta/series/ path');
+      }
+      if (s.includes('/api/videos/demo-slug')) {
+        detailCalls++;
+        if (failAllDetails || detailCalls === 1) {
+          return { ok: false, status: 502 };
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            id: '101',
+            title: 'Demo Short',
+            slug: 'demo-slug',
+            thumbnailUrl: 'https://cdn2.nsstorage.space/demo/cover.webp',
+            episodes: Array.from({ length: 24 }, (_, idx) => ({
+              episodeNumber: idx + 1,
+              title: `Episode ${idx + 1}`,
+              versions: [{ quality: '1080p', videoUrl: `https://cdn2.nsstorage.space/demo/${idx + 1}.m3u8`, subtitles: [] }]
+            }))
+          })
+        };
+      }
+      if (s.endsWith('.m3u8')) {
+        playlistCalls++;
+        activePlaylists++;
+        peakConcurrency = Math.max(peakConcurrency, activePlaylists);
+        await new Promise(resolve => setTimeout(resolve, 10));
+        activePlaylists--;
+        return {
+          ok: true,
+          status: 200,
+          text: async () => `#EXTM3U\n#EXT-X-VERSION:6\n#EXTINF:5,\n${s.replace('.m3u8', '.ts')}\n#EXT-X-ENDLIST`
+        };
+      }
+      throw new Error(`Unexpected URL ${s}`);
+    }
+  });
+
+  // 1. Transient 502 on attempt 1 retries cleanly and succeeds without touching /meta/series/
+  const detail = await service.getDetail('demo-slug');
+  assert.equal(detail.item.total_episodes, 24);
+  assert.equal(detailCalls, 2);
+
+  // 2. Expired detail cache during upstream outage falls back to stale cache
+  service.cache.delete('detail:net:demo-slug');
+  failAllDetails = true;
+  const staleDetail = await service.getDetail('demo-slug');
+  assert.equal(staleDetail.item.slug, 'demo-slug');
+  assert.equal(staleDetail.episodes.length, 24);
+
+  // 3. Concurrent fetchPlaylist calls coalesce and enforce concurrency <= 16 across 24 episodes
+  const [pl1, pl2] = await Promise.all([
+    service.fetchPlaylist('demo-slug'),
+    service.fetchPlaylist('demo-slug')
+  ]);
+  assert.equal(pl1, pl2);
+  assert.equal(playlistCalls, 24);
+  assert.ok(peakConcurrency <= 16, `expected bounded concurrency <= 16, got ${peakConcurrency}`);
 });

@@ -45,15 +45,17 @@ document.addEventListener('DOMContentLoaded', async () => {
     const key = PlayerRecovery.sourceKey(engine, engine === 'hls' ? ep.link_m3u8 : ep.link_embed);
     failedSources.add(key);
 
-    // Auto-fallback: if another healthy candidate server is available, switch immediately without forcing user to confirm!
+    // Only auto-fallback to the SAME server's own Embed (e.g. KKPhim HLS -> KKPhim Embed).
+    // Never yank the user to a different server (like NguonC) without explicit confirmation.
     const candidates = typeof PlayerRecovery.candidates === 'function'
       ? PlayerRecovery.candidates(movieData?.episodes, ep, index, failedSources)
       : [];
+    const safeAutoOpt = candidates.find(opt => opt.sameServer && opt.engine === 'embed');
 
-    if (candidates.length > 0) {
-      const nextOpt = candidates[0];
+    if (safeAutoOpt) {
+      const nextOpt = safeAutoOpt;
       if (typeof showToast === 'function') {
-        showToast(`Nguồn phát gián đoạn. Đang tự chuyển sang ${nextOpt.label}...`, 'info');
+        showToast(`Nguồn phát gián đoạn. Đang tự chuyển sang ${nextOpt.label}${nextOpt.engine === 'embed' ? ' (Embed)' : ''}...`, 'info');
       }
       activeServerIndex = nextOpt.serverIndex;
       useEmbed = nextOpt.engine === 'embed';

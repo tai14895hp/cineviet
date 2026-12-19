@@ -481,13 +481,25 @@ class ApiService {
     return [];
   }
 
-  /// Get Bilingual Movies (Song Ngữ)
-  static Future<List<Movie>> getSongNguMovies({int page = 1}) async {
+  /// Unified Explore Catalog via CineViet Backend (supports Song Ngữ + category + country combinations)
+  static Future<List<Movie>> getCatalog({
+    String type = '',
+    String category = '',
+    String country = '',
+    int page = 1,
+    int limit = 24,
+  }) async {
+    final normType = (type == 'phim-moi' || type == 'all') ? '' : type;
+    final query = <String, String>{
+      'page': page.toString(),
+      'limit': limit.toString(),
+      if (normType.isNotEmpty) 'type': normType,
+      if (category.isNotEmpty && category != 'all') 'category': category,
+      if (country.isNotEmpty && country != 'all') 'country': country,
+    };
+
     try {
-      final response = await _backend(
-        '/api/catalog',
-        query: {'type': 'song-ngu', 'page': page.toString()},
-      );
+      final response = await _backend('/api/catalog', query: query);
       if (response?['status'] == true &&
           response?['data'] is Map<String, dynamic>) {
         final data = response!['data'] as Map<String, dynamic>;
@@ -499,7 +511,34 @@ class ApiService {
         }
       }
     } catch (_) {}
-    return [];
+
+    if (normType == 'song-ngu') return [];
+    if (country.isNotEmpty && country != 'all') {
+      return getMoviesByCountry(country, page: page);
+    }
+    if (category.isNotEmpty && category != 'all') {
+      return getMoviesByCategory(category, page: page);
+    }
+    switch (normType) {
+      case 'phim-chieu-rap':
+      case 'chieu-rap':
+        return getCinemaMovies(page: page);
+      case 'phim-le':
+        return getSingleMovies(page: page);
+      case 'phim-bo':
+        return getSeriesMovies(page: page);
+      case 'hoat-hinh':
+        return getAnimeMovies(page: page);
+      case 'tv-shows':
+        return getTvShows(page: page);
+      default:
+        return getNewMovies(page: page);
+    }
+  }
+
+  /// Get Bilingual Movies (Song Ngữ)
+  static Future<List<Movie>> getSongNguMovies({int page = 1}) async {
+    return getCatalog(type: 'song-ngu', page: page);
   }
 
   /// Get Theatrical / Cinema Movies (Phim Chiếu Rạp)

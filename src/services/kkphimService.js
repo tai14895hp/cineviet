@@ -66,6 +66,62 @@ function isSameMovie(a, b) {
   return fallbackIsCompatible(a, b);
 }
 
+function createMovieIndex() {
+  const buckets = new Map();
+  const fastNorm = str => String(str || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const getKeys = item => {
+    if (!item) return [];
+    const keys = [];
+    if (movieMatching?.isCompatibleMovie) {
+      const tmdbId = movieMatching.extractTmdbId?.(item);
+      if (tmdbId) keys.push(`t:${tmdbId}`);
+      const cleanSlug = String(item.slug || '').replace(/^(?:nc|tv|movie)-/, '');
+      if (cleanSlug) {
+        keys.push(`s:${cleanSlug}`);
+        const slugText = movieMatching.removeAccents(cleanSlug.replace(/-\d{4}$/, '').replace(/-/g, ' '));
+        if (slugText) keys.push(`st:${slugText}`);
+      }
+      const normName = movieMatching.removeAccents(movieMatching.cleanTitle(item.name || item.vname));
+      if (normName) keys.push(`n:${normName}`);
+      const baseName = movieMatching.removeAccents(movieMatching.extractBaseTitle(item.name || item.vname));
+      if (baseName && baseName !== normName) keys.push(`b:${baseName}`);
+      const normOrig = movieMatching.removeAccents(movieMatching.cleanTitle(item.origin_name || item.original_name || item.ename));
+      if (normOrig) keys.push(`o:${normOrig}`);
+    } else {
+      const n = fastNorm(item.name);
+      if (n) keys.push(`n:${n}`);
+      const o = fastNorm(item.origin_name || item.original_name);
+      if (o) keys.push(`o:${o}`);
+    }
+    return keys;
+  };
+  return {
+    findMatch(item) {
+      const seen = new Set();
+      for (const key of getKeys(item)) {
+        const list = buckets.get(key);
+        if (!list) continue;
+        for (const candidate of list) {
+          if (seen.has(candidate)) continue;
+          seen.add(candidate);
+          if (isSameMovie(candidate, item)) return candidate;
+        }
+      }
+      return null;
+    },
+    add(item) {
+      for (const key of getKeys(item)) {
+        let list = buckets.get(key);
+        if (!list) {
+          list = [];
+          buckets.set(key, list);
+        }
+        list.push(item);
+      }
+    }
+  };
+}
+
 class MemoryCache {
   constructor(maxSize = 2000) {
     this.maxSize = maxSize;
@@ -494,7 +550,8 @@ class KKPhimService {
           try {
             const nguoncServers = await nguoncService.getNguoncServers(vpDirect.movie);
             if (Array.isArray(nguoncServers) && nguoncServers.length > 0) {
-              vpDirect.episodes.push(...nguoncServers);
+              // Demote playembed.vip / vodphim.com behind working non-blocked servers for VN viewers
+              vpDirect.episodes = [...nguoncServers, ...(vpDirect.episodes || [])];
             }
           } catch (_) {}
           this.cache.set(cacheKey, vpDirect, config.CACHE_TTL.DETAIL);
@@ -681,44 +738,89 @@ class KKPhimService {
   async getCatalog({ type, category, country, year, format, sort, page = 1, keyword = '', limit = 30 } = {}) {
     const pageNum = Math.max(1, Math.min(10000, parseInt(page, 10) || 1));
     const limitNum = Math.max(1, Math.min(60, parseInt(limit, 10) || 30));
-    const filters = { type, category, country, year, format, sort };
+    const active = value => value !== undefined && value !== null && String(value).trim() !== '' && String(value).trim().toLowerCase() !== 'all';
     let trimmed = String(keyword).trim().slice(0, 200);
     const urlMatch = trimmed.match(/\/phim\/([a-z0-9-]+)/i);
     if (urlMatch) trimmed = urlMatch[1];
-    if (type === 'song-ngu') {
-      const [vicdnRes, vpRes] = await Promise.all([
-        vicdnService.getCatalog({ ...filters, page: 1, limit: 2000, keyword: trimmed }),
-        vodphimService && typeof vodphimService.getCatalog === 'function'
-          ? vodphimService.getCatalog({ ...filters, type: 'song-ngu', format: 'song-ngu', page: 1, limit: 2000 }).catch(() => null)
-          : Promise.resolve(null)
-      ]);
-      const query = searchText(trimmed);
-      const vpFiltered = Array.isArray(vpRes?.items)
-        ? vpRes.items.filter(item => item && (!query || [item.name, item.origin_name, item.original_name, item.slug].some(v => searchText(v).includes(query))))
-        : [];
-      if (vpFiltered.length === 0) {
-        return vicdnService.getCatalog({ ...filters, page: pageNum, limit: limitNum, keyword: trimmed });
-      }
-      const combined = Array.isArray(vicdnRes?.items) ? [...vicdnRes.items] : [];
-      for (const vpItem of vpFiltered) {
-        const existing = combined.find(value => isSameMovie(value, vpItem));
-        if (existing) existing.has_song_ngu = true;
-        else combined.push(vpItem);
-      }
-      if (['year', 'released'].includes(sort)) combined.sort((a, b) => (Number(b.year) || 0) - (Number(a.year) || 0));
-      else if (['view', 'views'].includes(sort)) combined.sort((a, b) => (b.view || 0) - (a.view || 0));
-      const totalItems = combined.length;
-      return {
-        items: combined.slice((pageNum - 1) * limitNum, pageNum * limitNum),
-        pagination: {
-          totalItems,
-          totalItemsPerPage: limitNum,
-          currentPage: pageNum,
-          totalPages: Math.max(1, Math.ceil(totalItems / limitNum))
-        }
+
+    const kwNorm = searchText(trimmed);
+    const isSongNguKeyword = ['songngu', 'phimsongngu', 'bilingual'].includes(kwNorm);
+    const effectiveKeyword = isSongNguKeyword ? '' : trimmed;
+    const isSongNguCatalog = type === 'song-ngu' || category === 'song-ngu' || (!active(type) && format === 'song-ngu') || (isSongNguKeyword && !active(type));
+    const effectiveCategory = category === 'song-ngu' ? '' : category;
+    const filters = { type: isSongNguCatalog ? 'song-ngu' : type, category: effectiveCategory, country, year, format, sort };
+
+    if (isSongNguCatalog) {
+      const songNguKey = `song_ngu_v1:${JSON.stringify({ category: active(effectiveCategory) ? effectiveCategory : '', country: active(country) ? country : '', year: active(year) ? year : '', format: active(format) ? format : '', sort: sort || '', keyword: effectiveKeyword })}`;
+      const paginateSongNgu = snapshot => {
+        const totalItems = snapshot.items.length;
+        return {
+          items: snapshot.items.slice((pageNum - 1) * limitNum, pageNum * limitNum),
+          ...(snapshot.unavailable && totalItems === 0 ? { error: 'provider_unavailable' } : {}),
+          searchInfo: snapshot.searchInfo,
+          pagination: {
+            totalItems,
+            totalItemsPerPage: limitNum,
+            currentPage: pageNum,
+            totalPages: Math.max(1, Math.ceil(totalItems / limitNum))
+          }
+        };
       };
+
+      const cached = this.cache.get(songNguKey);
+      if (cached) return paginateSongNgu(cached);
+
+      const snapshot = await this.singleFlight(songNguKey, async () => {
+        const queryFilters = {
+          ...filters,
+          category: active(effectiveCategory) ? effectiveCategory : '',
+          country: active(country) ? country : '',
+          year: active(year) ? year : '',
+          format: active(format) ? format : ''
+        };
+        const [vicdnRes, vpRes] = await Promise.all([
+          vicdnService.getCatalog({ ...queryFilters, page: 1, limit: 2000, keyword: effectiveKeyword }),
+          vodphimService && typeof vodphimService.getCatalog === 'function'
+            ? vodphimService.getCatalog({ ...queryFilters, type: 'song-ngu', format: active(format) ? format : 'song-ngu', page: 1, limit: 2000 }).catch(() => null)
+            : Promise.resolve(null)
+        ]);
+        const query = searchText(effectiveKeyword);
+        const vpFiltered = Array.isArray(vpRes?.items)
+          ? vpRes.items.filter(item => item && (!query || [item.name, item.origin_name, item.original_name, item.slug].some(v => searchText(v).includes(query))))
+          : [];
+        const combined = Array.isArray(vicdnRes?.items) ? [...vicdnRes.items] : [];
+        const lookup = createMovieIndex();
+        for (const item of combined) lookup.add(item);
+        for (const vpItem of vpFiltered) {
+          const existing = lookup.findMatch(vpItem);
+          if (existing) existing.has_song_ngu = true;
+          else {
+            combined.push(vpItem);
+            lookup.add(vpItem);
+          }
+        }
+        if (['year', 'released'].includes(sort)) combined.sort((a, b) => (Number(b.year) || 0) - (Number(a.year) || 0));
+        else if (['view', 'views'].includes(sort)) combined.sort((a, b) => (Number(b.view) || 0) - (Number(a.view) || 0));
+        else if (sort === 'rating') combined.sort((a, b) => (Number(b.imdb_rating) || 0) - (Number(a.imdb_rating) || 0));
+
+        const unavailable = combined.length === 0 && Boolean(vicdnRes?.error === 'provider_unavailable' || vicdnRes?.searchInfo?.unavailable);
+        const result = {
+          items: combined,
+          unavailable,
+          searchInfo: combined.length > 0 && vpFiltered.length === 0 && vicdnRes?.searchInfo
+            ? vicdnRes.searchInfo
+            : {
+                limited: true,
+                partial: Boolean(vicdnRes?.searchInfo?.partial && vpFiltered.length === 0),
+                unavailable,
+                message: 'Song Ngữ: tổng hợp từ các nguồn phim Song Ngữ (ViCDN & VodPhim).'
+              }
+        };
+        if (combined.length > 0) this.cache.set(songNguKey, result, 60000);
+        return result;
+      });
+      return paginateSongNgu(snapshot);
     }
-    const active = value => value && value !== 'all';
     const matches = item => {
       const query = searchText(trimmed);
       const cleanKw = searchText(trimmed.replace(/^(?:vp|nc|tv|movie)-/i, '').replace(/[-_]+/g, ' '));
@@ -757,14 +859,18 @@ class KKPhimService {
         if (cached) return paginate(cached);
         const snapshot = await this.singleFlight(cacheKey, async () => {
           const combined = [];
+          const lookup = createMovieIndex();
           let successes = 0;
           let failures = 0;
           let limited = false;
           const merge = item => {
             if (!matches(item)) return;
-            const existing = combined.find(value => isSameMovie(value, item));
+            const existing = lookup.findMatch(item);
             if (existing) existing.has_song_ngu = existing.has_song_ngu || item.has_song_ngu;
-            else combined.push(item);
+            else {
+              combined.push(item);
+              lookup.add(item);
+            }
           };
           const load = async (query, latest = false) => {
             for (let p = 1; p <= (latest ? 2 : 4); p++) {

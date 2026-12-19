@@ -254,6 +254,15 @@ class ShortflixService {
     this.getBaseUrl = typeof baseUrl === 'function' ? baseUrl : () => String(baseUrl || '');
     this.fetcher = fetcher;
     this.cache = new Map();
+    this.staleCache = new Map();
+    this.inFlight = new Map();
+  }
+
+  singleFlight(key, fn) {
+    if (this.inFlight.has(key)) return this.inFlight.get(key);
+    const promise = Promise.resolve().then(fn).finally(() => this.inFlight.delete(key));
+    this.inFlight.set(key, promise);
+    return promise;
   }
 
   getCached(key) {
@@ -271,7 +280,12 @@ class ShortflixService {
       const oldestKey = this.cache.keys().next().value;
       if (oldestKey) this.cache.delete(oldestKey);
     }
+    if (this.staleCache.size >= 500) {
+      const oldestStale = this.staleCache.keys().next().value;
+      if (oldestStale) this.staleCache.delete(oldestStale);
+    }
     this.cache.set(key, { value, expiresAt: Date.now() + ttlMs });
+    this.staleCache.set(key, value);
     return value;
   }
 
@@ -552,63 +566,87 @@ class ShortflixService {
     const root = String(this.getBaseUrl() || '').replace(/\/+$/, '');
     const isWorkersDev = root.includes('workers.dev');
 
-    // 1. Try shortflix.net direct API
+    // 1. Try shortflix.net direct API (with single-flight coalescing, transient retry & stale fallback)
     if (!isWorkersDev) {
       const cacheKey = `detail:net:${slug}`;
       const cached = this.getCached(cacheKey);
       if (cached) return cached;
 
-      try {
-        const res = await this.fetcher(`${root}/api/videos/${encodeURIComponent(slug)}`, {
-          headers: {
-            Accept: 'application/json',
-            'User-Agent': 'CineViet/1.0 (+https://cineviet.live)'
-          },
-          signal: AbortSignal.timeout(12000)
-        });
+      return this.singleFlight(cacheKey, async () => {
+        const recheck = this.getCached(cacheKey);
+        if (recheck) return recheck;
 
-        if (res.ok) {
-          const data = await res.json();
-          if (data && (data.title || data.slug || data.id)) {
-            const rawVideos = Array.isArray(data.episodes) ? data.episodes : [];
-            const episodes = rawVideos.map((v, idx) => {
-              const epNum = Number.parseInt(v?.episodeNumber, 10) || (idx + 1);
-              const primaryVersion = Array.isArray(v?.versions) && v.versions.length > 0 ? v.versions[0] : null;
-              return {
-                episode: epNum,
-                video_id: `shortflix:${slug}:${epNum}`,
-                title: String(v?.title || `Tập ${epNum}`).trim(),
-                thumbnail_url: String(v?.thumbnailUrl || data.thumbnailUrl || '').trim(),
-                released: v?.createdAt || null,
-                video_url: primaryVersion?.videoUrl || '',
-                quality: primaryVersion?.quality || '1080p',
-                subtitles: Array.isArray(primaryVersion?.subtitles) ? primaryVersion.subtitles : []
-              };
-            }).sort((a, b) => a.episode - b.episode);
-
-            const posterUrl = String(data.thumbnailUrl || '').trim();
-            const ep1Thumb = String(episodes[0]?.thumbnail_url || '').trim();
-            const fallbackPoster = (ep1Thumb && ep1Thumb !== posterUrl)
-              ? ep1Thumb
-              : (buildFallbackPosterUrl(posterUrl, slug) || posterUrl);
-
-            const result = {
-              item: {
-                id: `shortflix:${slug}`,
-                slug,
-                name: String(data.title || slug).trim(),
-                description: String(data.description || '').trim(),
-                poster_url: posterUrl,
-                poster_fallback_url: fallbackPoster,
-                background_url: posterUrl,
-                total_episodes: episodes.length
+        let lastError = null;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            const res = await this.fetcher(`${root}/api/videos/${encodeURIComponent(slug)}`, {
+              headers: {
+                Accept: 'application/json',
+                'User-Agent': 'CineViet/1.0 (+https://cineviet.live)'
               },
-              episodes
-            };
-            return this.setCached(cacheKey, result, 900000);
+              signal: AbortSignal.timeout(12000)
+            });
+
+            if (res.status === 404) {
+              throw Object.assign(new Error('Không tìm thấy phim ngắn'), { status: 404, nonRetryable: true });
+            }
+            if (!res.ok) {
+              throw Object.assign(new Error(`ShortFlix upstream HTTP ${res.status}`), {
+                status: res.status >= 500 || res.status === 429 ? 502 : res.status
+              });
+            }
+
+            const data = await res.json();
+            if (data && (data.title || data.slug || data.id)) {
+              const rawVideos = Array.isArray(data.episodes) ? data.episodes : [];
+              const episodes = rawVideos.map((v, idx) => {
+                const epNum = Number.parseInt(v?.episodeNumber, 10) || (idx + 1);
+                const primaryVersion = Array.isArray(v?.versions) && v.versions.length > 0 ? v.versions[0] : null;
+                return {
+                  episode: epNum,
+                  video_id: `shortflix:${slug}:${epNum}`,
+                  title: String(v?.title || `Tập ${epNum}`).trim(),
+                  thumbnail_url: String(v?.thumbnailUrl || data.thumbnailUrl || '').trim(),
+                  released: v?.createdAt || null,
+                  video_url: primaryVersion?.videoUrl || '',
+                  quality: primaryVersion?.quality || '1080p',
+                  subtitles: Array.isArray(primaryVersion?.subtitles) ? primaryVersion.subtitles : []
+                };
+              }).sort((a, b) => a.episode - b.episode);
+
+              const posterUrl = String(data.thumbnailUrl || '').trim();
+              const ep1Thumb = String(episodes[0]?.thumbnail_url || '').trim();
+              const fallbackPoster = (ep1Thumb && ep1Thumb !== posterUrl)
+                ? ep1Thumb
+                : (buildFallbackPosterUrl(posterUrl, slug) || posterUrl);
+
+              const result = {
+                item: {
+                  id: `shortflix:${slug}`,
+                  slug,
+                  name: String(data.title || slug).trim(),
+                  description: String(data.description || '').trim(),
+                  poster_url: posterUrl,
+                  poster_fallback_url: fallbackPoster,
+                  background_url: posterUrl,
+                  total_episodes: episodes.length
+                },
+                episodes
+              };
+              return this.setCached(cacheKey, result, 900000);
+            }
+            throw Object.assign(new Error('Dữ liệu phim ngắn không hợp lệ'), { status: 502 });
+          } catch (err) {
+            lastError = err;
+            if (err?.nonRetryable || attempt === 1) break;
+            await new Promise(resolve => setTimeout(resolve, 150));
           }
         }
-      } catch (_) {}
+
+        const stale = this.staleCache.get(cacheKey);
+        if (stale) return stale;
+        throw lastError || Object.assign(new Error('Không thể tải chi tiết phim ngắn'), { status: 502 });
+      });
     }
 
     // 2. Legacy / meta / series fallback
@@ -661,45 +699,44 @@ class ShortflixService {
     const root = String(this.getBaseUrl() || '').replace(/\/+$/, '');
     const isWorkersDev = root.includes('workers.dev');
 
-    // 1. Try shortflix.net via cached detail
+    // 1. Try shortflix.net via cached detail (avoid falling back to non-existent workers.dev paths)
     if (!isWorkersDev) {
-      try {
-        const detail = await this.getDetail(slug);
-        const epObj = detail?.episodes?.find(e => e.episode === ep) || detail?.episodes?.[ep - 1];
-        if (epObj?.video_url && isAllowedUpstreamUrl(epObj.video_url)) {
-          const subs = (Array.isArray(epObj.subtitles) ? epObj.subtitles : [])
-            .filter(sub => sub && typeof sub.url === 'string' && isAllowedUpstreamUrl(sub.url))
-            .slice(0, 2)
-            .map((sub, i) => ({
-              id: String(sub.id || `sub-${i}`),
-              lang: String(sub.lang || 'vi'),
-              label: 'Tiếng Việt',
-              proxy_url: `/api/shortflix/subtitle?url=${encodeURIComponent(sub.url)}`
-            }));
+      const detail = await this.getDetail(slug);
+      const epObj = detail?.episodes?.find(e => e.episode === ep) || detail?.episodes?.[ep - 1];
+      if (!epObj?.video_url || !isAllowedUpstreamUrl(epObj.video_url)) {
+        throw Object.assign(new Error(`Không tìm thấy luồng phát cho tập ${ep}`), { status: 404 });
+      }
+      const subs = (Array.isArray(epObj.subtitles) ? epObj.subtitles : [])
+        .filter(sub => sub && typeof sub.url === 'string' && isAllowedUpstreamUrl(sub.url))
+        .slice(0, 2)
+        .map((sub, i) => ({
+          id: String(sub.id || `sub-${i}`),
+          lang: String(sub.lang || 'vi'),
+          label: 'Tiếng Việt',
+          proxy_url: `/api/shortflix/subtitle?url=${encodeURIComponent(sub.url)}`
+        }));
 
-          const servers = [
-            {
-              name: `Tập lẻ • Tập ${ep}`,
-              raw_title: epObj.quality || '1080p',
-              is_full: false,
-              url: epObj.video_url,
-              subtitles: subs
-            }
-          ];
-
-          if (detail.episodes && detail.episodes.length > 1) {
-            servers.push({
-              name: 'Bản Full (Gộp tất cả tập)',
-              raw_title: 'Full Series',
-              is_full: true,
-              url: `/api/shortflix/playlist?slug=${encodeURIComponent(slug)}`,
-              subtitles: []
-            });
-          }
-
-          return { slug, episode: ep, servers };
+      const servers = [
+        {
+          name: `Tập lẻ • Tập ${ep}`,
+          raw_title: epObj.quality || '1080p',
+          is_full: false,
+          url: epObj.video_url,
+          subtitles: subs
         }
-      } catch (_) {}
+      ];
+
+      if (detail.episodes && detail.episodes.length > 1) {
+        servers.push({
+          name: 'Bản Full (Gộp tất cả tập)',
+          raw_title: 'Full Series',
+          is_full: true,
+          url: `/api/shortflix/playlist?slug=${encodeURIComponent(slug)}`,
+          subtitles: []
+        });
+      }
+
+      return { slug, episode: ep, servers };
     }
 
     // 2. Legacy stremio stream fallback
@@ -799,66 +836,82 @@ class ShortflixService {
       const cached = this.getCached(cacheKey);
       if (cached) return cached;
 
-      const detail = await this.getDetail(slug);
-      const epUrls = (detail.episodes || [])
-        .map(e => e.video_url)
-        .filter(u => u && isAllowedUpstreamUrl(u));
+      return this.singleFlight(cacheKey, async () => {
+        const recheck = this.getCached(cacheKey);
+        if (recheck) return recheck;
 
-      if (epUrls.length === 0) {
-        throw Object.assign(new Error('Không tìm thấy luồng phát của các tập'), { status: 404 });
-      }
+        const detail = await this.getDetail(slug);
+        const epUrls = (detail.episodes || [])
+          .map(e => e.video_url)
+          .filter(u => u && isAllowedUpstreamUrl(u));
 
-      // Fetch each episode's playlist and merge
-      const playlists = await Promise.all(
-        epUrls.map(async (u) => {
-          try {
-            const res = await this.fetchSafeUpstreamText(u, {
-              accept: 'application/vnd.apple.mpegurl, application/x-mpegurl, text/plain, */*',
-              maxBytes: 5242880,
-              ttlMs: 3600000,
-              cachePrefix: 'm3u8',
-              invalidMsg: 'URL playlist không thuộc nguồn được phép',
-              errLabel: 'Không tải được playlist phát'
-            });
-            const text = typeof res === 'string' ? res : res.text;
-            return { text, baseUrl: u };
-          } catch {
-            return null;
-          }
-        })
-      );
-
-      const validPlaylists = playlists.filter(Boolean);
-      if (validPlaylists.length === 0) {
-        throw Object.assign(new Error('Không tải được luồng phát tập nào'), { status: 502 });
-      }
-
-      const mergedLines = ['#EXTM3U'];
-      for (let i = 0; i < validPlaylists.length; i++) {
-        const { text, baseUrl } = validPlaylists[i];
-        const normalized = normalizeHlsPlaylist(text, baseUrl);
-        const lines = normalized.split('\n');
-        for (const l of lines) {
-          const trimmed = l.trim();
-          if (
-            !trimmed ||
-            trimmed === '#EXTM3U' ||
-            trimmed.startsWith('#EXT-X-VERSION:') ||
-            trimmed.startsWith('#EXT-X-TARGETDURATION:') ||
-            trimmed.startsWith('#EXT-X-PLAYLIST-TYPE:') ||
-            trimmed === '#EXT-X-ENDLIST'
-          ) {
-            continue;
-          }
-          mergedLines.push(trimmed);
+        if (epUrls.length === 0) {
+          throw Object.assign(new Error('Không tìm thấy luồng phát của các tập'), { status: 404 });
         }
-        if (i < validPlaylists.length - 1) {
-          mergedLines.push('#EXT-X-DISCONTINUITY');
+
+        // Fetch episode playlists with bounded concurrency + 1 transient retry to prevent CDN socket exhaustion
+        const CONCURRENCY = 16;
+        const playlists = new Array(epUrls.length).fill(null);
+        let cursor = 0;
+        const worker = async () => {
+          while (cursor < epUrls.length) {
+            const idx = cursor++;
+            const u = epUrls[idx];
+            for (let attempt = 0; attempt < 2; attempt++) {
+              try {
+                const res = await this.fetchSafeUpstreamText(u, {
+                  accept: 'application/vnd.apple.mpegurl, application/x-mpegurl, text/plain, */*',
+                  maxBytes: 5242880,
+                  ttlMs: 3600000,
+                  cachePrefix: 'm3u8',
+                  invalidMsg: 'URL playlist không thuộc nguồn được phép',
+                  errLabel: 'Không tải được playlist phát'
+                });
+                const text = typeof res === 'string' ? res : res.text;
+                playlists[idx] = { text, baseUrl: u };
+                break;
+              } catch (_) {
+                if (attempt === 1) playlists[idx] = null;
+              }
+            }
+          }
+        };
+        await Promise.all(Array.from({ length: Math.min(CONCURRENCY, epUrls.length) }, worker));
+
+        const validPlaylists = playlists.filter(Boolean);
+        if (validPlaylists.length === 0) {
+          const stale = this.staleCache.get(cacheKey);
+          if (stale) return stale;
+          throw Object.assign(new Error('Không tải được luồng phát tập nào'), { status: 502 });
         }
-      }
-      mergedLines.push('#EXT-X-ENDLIST');
-      const finalM3u8 = normalizeHlsPlaylist(mergedLines.join('\n'));
-      return this.setCached(cacheKey, finalM3u8, 300000);
+
+        const mergedLines = ['#EXTM3U'];
+        for (let i = 0; i < validPlaylists.length; i++) {
+          const { text, baseUrl } = validPlaylists[i];
+          const normalized = normalizeHlsPlaylist(text, baseUrl);
+          const lines = normalized.split('\n');
+          for (const l of lines) {
+            const trimmed = l.trim();
+            if (
+              !trimmed ||
+              trimmed === '#EXTM3U' ||
+              trimmed.startsWith('#EXT-X-VERSION:') ||
+              trimmed.startsWith('#EXT-X-TARGETDURATION:') ||
+              trimmed.startsWith('#EXT-X-PLAYLIST-TYPE:') ||
+              trimmed === '#EXT-X-ENDLIST'
+            ) {
+              continue;
+            }
+            mergedLines.push(trimmed);
+          }
+          if (i < validPlaylists.length - 1) {
+            mergedLines.push('#EXT-X-DISCONTINUITY');
+          }
+        }
+        mergedLines.push('#EXT-X-ENDLIST');
+        const finalM3u8 = normalizeHlsPlaylist(mergedLines.join('\n'));
+        return this.setCached(cacheKey, finalM3u8, 1800000);
+      });
     }
 
     // Standard URL playlist

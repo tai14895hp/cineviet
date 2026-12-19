@@ -70,7 +70,12 @@ fun TvSearchScreen(
     val firstKeyRequester = remember { FocusRequester() }
 
     // Quick search keywords
-    val suggestions = listOf("Chiếu rạp", "Hành động", "Kinh dị", "Tình cảm", "Hàn Quốc", "Anime", "Thuyết minh", "Short Phim")
+    val suggestions = listOf("Song Ngữ", "Chiếu rạp", "Hành động", "Kinh dị", "Tình cảm", "Hàn Quốc", "Anime", "Thuyết minh", "Short Phim")
+
+    fun isSongNguQuery(q: String): Boolean {
+        val norm = q.trim().lowercase()
+        return norm == "song ngữ" || norm == "song ngu" || norm == "song-ngu"
+    }
 
     fun performSearch(query: String) {
         searchJob?.cancel()
@@ -83,8 +88,16 @@ fun TvSearchScreen(
         searchJob = scope.launch {
             delay(280)
             isSearching = true
-            val movieDeferred = async { repository.searchMovies(query.trim()) }
-            val shortDeferred = async { repository.getShortCatalog(keyword = query.trim(), limit = 20) }
+            val trimmed = query.trim()
+            if (isSongNguQuery(trimmed)) {
+                val catalogRes = repository.getCatalog(type = "song-ngu", page = 1, limit = 30)
+                searchMovieResults = catalogRes.getOrDefault(emptyList())
+                searchShortResults = emptyList()
+                isSearching = false
+                return@launch
+            }
+            val movieDeferred = async { repository.searchMovies(trimmed) }
+            val shortDeferred = async { repository.getShortCatalog(keyword = trimmed, limit = 20) }
 
             val movieRes = movieDeferred.await()
             val shortRes = shortDeferred.await()

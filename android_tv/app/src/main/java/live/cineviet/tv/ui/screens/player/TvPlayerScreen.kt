@@ -51,8 +51,11 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import kotlinx.coroutines.*
 import kotlinx.coroutines.delay
+import androidx.media3.common.PlaybackException
 import live.cineviet.tv.data.models.EpisodeItem
+import live.cineviet.tv.data.models.EpisodeServer
 import live.cineviet.tv.data.models.MovieDetailData
+import live.cineviet.tv.data.models.selectTvPlayableServers
 import live.cineviet.tv.data.repository.MovieRepository
 import live.cineviet.tv.ui.components.TvLoadingSpinner
 import live.cineviet.tv.ui.theme.*
@@ -75,8 +78,10 @@ fun TvPlayerScreen(
     val scope = rememberCoroutineScope()
 
     var detailData by remember { mutableStateOf<MovieDetailData?>(null) }
+    var activeServer by remember { mutableStateOf<EpisodeServer?>(null) }
     var currentEpisode by remember { mutableStateOf<EpisodeItem?>(null) }
     var isLoadingMovie by remember { mutableStateOf(true) }
+    var playbackError by remember { mutableStateOf<String?>(null) }
 
     // Resume playback state
     var pendingSeekMs by remember { mutableStateOf(startPositionMs) }
@@ -132,6 +137,11 @@ fun TvPlayerScreen(
                 override fun onIsPlayingChanged(playing: Boolean) {
                     isPlaying = playing
                 }
+
+                override fun onPlayerError(error: PlaybackException) {
+                    isBuffering = false
+                    playbackError = "Không phát được nguồn video này (${error.errorCodeName}). Vui lòng chọn tập hoặc server khác."
+                }
             })
         }
     }
@@ -156,7 +166,7 @@ fun TvPlayerScreen(
                         duration = dur,
                         type = detail.movie.type ?: "single",
                         originName = detail.movie.originName,
-                        serverName = "KKPhim"
+                        serverName = activeServer?.serverName ?: "KKPhim"
                     )
                 }
             }
@@ -196,22 +206,38 @@ fun TvPlayerScreen(
                         duration = duration / 1000L,
                         type = detailData!!.movie.type ?: "single",
                         originName = detailData!!.movie.originName,
-                        serverName = "KKPhim"
+                        serverName = activeServer?.serverName ?: "KKPhim"
                     )
                 }
             }
         }
     }
 
-    // Function to play episode directly with KKPhim HLS
+    // Function to play episode directly with HLS (KKPhim / ViCDN)
     fun playEpisode(ep: EpisodeItem, initialSeekMs: Long = 0L) {
+        playbackError = null
         currentEpisode = ep
         if (initialSeekMs > 0L) {
             pendingSeekMs = initialSeekMs
         }
-        val m3u8 = ep.linkM3u8?.trim() ?: ""
-        if (m3u8.isNotBlank()) {
-            val mediaItem = MediaItem.fromUri(m3u8)
+        var streamUrl = ep.resolveHlsUrl()
+        if (streamUrl.isBlank()) {
+            val allServers = detailData?.episodes ?: emptyList()
+            for (srv in allServers) {
+                val match = srv.serverData.find { it.slug == ep.slug && it.resolveHlsUrl().isNotBlank() }
+                    ?: srv.serverData.firstOrNull { it.resolveHlsUrl().isNotBlank() }
+                if (match != null) {
+                    activeServer = srv
+                    currentEpisode = match
+                    streamUrl = match.resolveHlsUrl()
+                    break
+                }
+            }
+        }
+
+        if (streamUrl.isNotBlank()) {
+            isBuffering = true
+            val mediaItem = MediaItem.fromUri(streamUrl)
             if (initialSeekMs > 0L) {
                 exoPlayer.setMediaItem(mediaItem, initialSeekMs)
             } else {
@@ -220,47 +246,28 @@ fun TvPlayerScreen(
             exoPlayer.prepare()
             exoPlayer.play()
         } else {
-            // If link_m3u8 is empty, check embed url for embedded m3u8 param
-            val embed = ep.linkEmbed?.trim() ?: ""
-            val regex = Regex("(?:url|file)=([^&]+)")
-            val match = regex.find(embed)?.groupValues?.get(1)
-            val streamUrl = if (!match.isNullOrBlank()) {
-                java.net.URLDecoder.decode(match, "UTF-8")
-            } else ""
-
-            if (streamUrl.isNotBlank()) {
-                val mediaItem = MediaItem.fromUri(streamUrl)
-                if (initialSeekMs > 0L) {
-                    exoPlayer.setMediaItem(mediaItem, initialSeekMs)
-                } else {
-                    exoPlayer.setMediaItem(mediaItem)
-                }
-                exoPlayer.prepare()
-                exoPlayer.play()
-            }
+            isBuffering = false
+            playbackError = "Tập phim này chỉ có trình phát nhúng web, chưa có luồng HLS tương thích trên TV."
         }
     }
 
-    // Load movie details & pick KKPhim episode
+    // Load movie details & pick playable episode matching serverIndex
     LaunchedEffect(slug) {
         isLoadingMovie = true
+        playbackError = null
         val result = repository.getMovieDetail(slug)
         result.onSuccess { data ->
             detailData = data
             isLoadingMovie = false
 
-            // Filter ONLY KKPhim server
             val rawEpisodes = data.episodes
-            val kkphimServers = rawEpisodes.filter { srv ->
-                val name = srv.serverName.lowercase()
-                !name.contains("nc") && !name.contains("nguonc") && !name.contains("song ngữ") && !name.contains("vicdn") && !name.contains("vp") && !name.contains("vodphim")
-            }.ifEmpty {
-                rawEpisodes.filter { srv -> srv.serverData.any { !it.linkM3u8.isNullOrBlank() } }
-            }.ifEmpty {
-                rawEpisodes
+            val requestedServer = rawEpisodes.getOrNull(serverIndex)
+            val targetServer = if (requestedServer != null && requestedServer.serverData.any { it.resolveHlsUrl().isNotBlank() }) {
+                requestedServer
+            } else {
+                selectTvPlayableServers(rawEpisodes).firstOrNull() ?: requestedServer ?: rawEpisodes.firstOrNull()
             }
-
-            val targetServer = kkphimServers.getOrNull(serverIndex) ?: kkphimServers.firstOrNull()
+            activeServer = targetServer
 
             val watchedHist = data.watchedHistory
             var resumeSeekMs = if (startPositionMs > 0L) startPositionMs else 0L
@@ -346,14 +353,9 @@ fun TvPlayerScreen(
         } catch (_: Exception) {}
     }
 
-    // Filter KKPhim server episodes for next episode and drawer
+    // Resolve active server episodes for next episode and drawer
     val rawEpisodes = detailData?.episodes ?: emptyList()
-    val kkphimServer = rawEpisodes.filter { srv ->
-        val name = srv.serverName.lowercase()
-        !name.contains("nc") && !name.contains("nguonc") && !name.contains("song ngữ") && !name.contains("vicdn") && !name.contains("vp") && !name.contains("vodphim")
-    }.ifEmpty {
-        rawEpisodes.filter { srv -> srv.serverData.any { !it.linkM3u8.isNullOrBlank() } }
-    }.firstOrNull() ?: rawEpisodes.firstOrNull()
+    val kkphimServer = activeServer ?: selectTvPlayableServers(rawEpisodes).firstOrNull() ?: rawEpisodes.firstOrNull()
 
     val currentEpisodes = kkphimServer?.serverData ?: emptyList()
     val currentEpIndex = currentEpisodes.indexOfFirst { it.slug == currentEpisode?.slug }
@@ -465,7 +467,7 @@ fun TvPlayerScreen(
         )
 
         // Buffering Spinner with CineViet Red Theme
-        if (isBuffering) {
+        if (isBuffering && playbackError == null) {
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
@@ -484,6 +486,47 @@ fun TvPlayerScreen(
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Medium
                     )
+                }
+            }
+        }
+
+        if (playbackError != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(TvBackground.copy(alpha = 0.92f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .padding(32.dp)
+                        .background(TvSurface, RoundedCornerShape(16.dp))
+                        .border(1.dp, CineVietRed.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                        .padding(28.dp)
+                ) {
+                    Text(
+                        text = playbackError!!,
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(18.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(CineVietRed)
+                            .focusable()
+                            .clickable { onBack() }
+                            .padding(horizontal = 24.dp, vertical = 10.dp)
+                    ) {
+                        Text(
+                            text = "Quay lại",
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
         }

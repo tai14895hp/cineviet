@@ -25,6 +25,7 @@ class _SearchScreenState extends State<SearchScreen> {
   int _searchGeneration = 0;
 
   final List<String> _trendingKeywords = [
+    'Song Ngữ',
     'Batman',
     'One Piece',
     'Conan',
@@ -71,6 +72,19 @@ class _SearchScreenState extends State<SearchScreen> {
       _isSearching = true;
       _hasSearched = true;
     });
+
+    final clean = query.trim().toLowerCase();
+    if (clean == 'song ngữ' || clean == 'song ngu' || clean == 'song-ngu') {
+      final songNgu = await ApiService.getSongNguMovies(page: 1);
+      if (mounted && generation == _searchGeneration) {
+        setState(() {
+          _movieResults = songNgu;
+          _shortResults = [];
+          _isSearching = false;
+        });
+      }
+      return;
+    }
 
     final movieFuture = ApiService.searchMovies(query);
     final shortFuture = ShortflixService.getCatalog(keyword: query, limit: 18)

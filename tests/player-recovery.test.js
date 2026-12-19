@@ -45,3 +45,23 @@ test('missing exact episode leaves retry/cancel rather than switching to the fir
   assert.equal(f.container.querySelector('img'),null);assert.ok(f.container.textContent.includes('<img'));
  }finally{f.dom.window.close();}
 });
+
+test('recovery prioritizes same-server embed ahead of NguonC embed when primary HLS fails', () => {
+ const f = fixture();
+ try {
+  const kkEp = { slug: 'tap-1', name: '1', link_m3u8: 'https://a.kvp1202.com/test/index.m3u8', link_embed: 'https://player.phimapi.com/player/?url=test' };
+  const ncEp = { slug: 'tap-1', name: '1', link_m3u8: '', link_embed: 'https://embed11.streamc.xyz/embed.php?hash=abc' };
+  const list = [
+   { server_name: 'Vietsub', server_data: [kkEp] },
+   { server_name: 'NC (Vietsub #1)', server_data: [ncEp] }
+  ];
+  const failed = new Set([f.recovery.sourceKey('hls', kkEp.link_m3u8)]);
+  const options = f.recovery.candidates(list, kkEp, 0, failed);
+  assert.equal(options.length, 2);
+  assert.equal(options[0].serverIndex, 0);
+  assert.equal(options[0].sameServer, true);
+  assert.equal(options[0].isNguonC, false);
+  assert.equal(options[1].serverIndex, 1);
+  assert.equal(options[1].isNguonC, true);
+ } finally { f.dom.window.close(); }
+});

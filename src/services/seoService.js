@@ -3,37 +3,73 @@ const SUPPORT_EMAIL = 'admin@cineviet.live';
 const escape = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const clean = value => String(value || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 
+const MAX_TITLE_LEN = 60;
+const MIN_TITLE_LEN = 32;
+const MAX_DESC_LEN = 155;
+
+function clampWords(text, maxLen) {
+  const s = clean(text);
+  if (s.length <= maxLen) return s;
+  const cut = s.slice(0, Math.max(1, maxLen - 1));
+  const lastSpace = cut.lastIndexOf(' ');
+  const base = (lastSpace > Math.floor(maxLen * 0.6) ? cut.slice(0, lastSpace) : cut).replace(/[\s,.;:\-–—|]+$/, '');
+  return `${base}…`;
+}
+
+function normalizeTitle(rawTitle) {
+  let t = clean(rawTitle);
+  if (!t) t = 'CineViet — Xem Phim Online Full HD Vietsub Miễn Phí';
+  if (t.length < MIN_TITLE_LEN) {
+    const suffix = t.includes('CineViet') ? ' — Xem Phim Online Full HD' : ' — Xem Phim Full HD | CineViet';
+    t = `${t}${suffix}`;
+  }
+  if (t.length <= MAX_TITLE_LEN) return t;
+  const brandSuffix = ' | CineViet';
+  if (t.endsWith(brandSuffix)) {
+    const core = t.slice(0, -brandSuffix.length).trim();
+    const maxCore = MAX_TITLE_LEN - brandSuffix.length;
+    return `${clampWords(core, maxCore)}${brandSuffix}`;
+  }
+  return clampWords(t, MAX_TITLE_LEN);
+}
+
+function normalizeDescription(rawDesc) {
+  const d = clean(rawDesc);
+  if (!d) return 'Xem phim online Full HD Vietsub, Thuyết minh và Song Ngữ miễn phí tốc độ cao trên CineViet.';
+  return clampWords(d, MAX_DESC_LEN);
+}
+
 const pages = {
   '/': [
-    'CineViet - Xem Phim Online Full HD Vietsub, Thuyết Minh & Song Ngữ',
+    'CineViet — Xem Phim Online Full HD Vietsub & Song Ngữ',
     'Xem phim bộ, phim lẻ, chiếu rạp, anime Full HD Vietsub, Thuyết minh và Song Ngữ miễn phí trên CineViet. Lưu yêu thích, xem tiếp đa thiết bị.'
   ],
   '/kham-pha': [
-    'Khám phá kho phim Full HD Vietsub & Song Ngữ | CineViet',
+    'Khám Phá Kho Phim Full HD Vietsub & Song Ngữ | CineViet',
     'Tìm phim theo tên tiếng Việt, tên gốc, thể loại, quốc gia và năm phát hành trên CineViet.'
   ],
   '/short-phim': [
-    'Short Phim — Phim Ngắn Dọc Full HD Vietsub & Lồng Tiếng | CineViet',
+    'Short Phim — Phim Ngắn Dọc Full HD Vietsub | CineViet',
     'Xem phim ngắn Drama tổng tài, cổ đại, xuyên không, trọng sinh chuẩn 1080p HLS với phụ đề tiếng Việt, hỗ trợ tập lẻ và bản Full.'
   ],
   '/xem-chung': [
-    'Xem Chung CineViet — Phòng Xem Phim Trực Tuyến Cùng Bạn Bè | CineViet',
-    'Tham gia phòng Xem Chung đồng bộ thời gian thực, trò chuyện cùng cộng đồng và tận hưởng điện ảnh mùa lễ hội trên CineViet.'
+    'Xem Chung CineViet — Phòng Xem Phim Trực Tuyến | CineViet',
+    'Tham gia phòng Xem Chung đồng bộ thời gian thực, trò chuyện cùng cộng đồng và tận hưởng điện ảnh trực tuyến trên CineViet.'
   ],
   '/tai-ung-dung': [
-    'Tải App CineViet — Android, iOS, Smart TV & Desktop | CineViet',
-    'Tải ứng dụng CineViet chính thức cho Android (APK), iPhone/iPad (IPA), Android TV và Máy tính (Windows, macOS, Linux).'
+    'Tải App CineViet — Android, iOS, Smart TV & PC | CineViet',
+    'Tải ứng dụng CineViet chính thức cho Android (APK), iPhone/iPad (IPA), Android TV, LG webOS và Máy tính (Windows, macOS, Linux).'
   ],
   '/dien-vien': [
-    'Diễn viên & Đạo diễn | CineViet',
+    'Danh Sách Diễn Viên & Đạo Diễn Nổi Bật | CineViet',
     'Tra cứu thông tin, tiểu sử và danh sách phim nổi bật của diễn viên, đạo diễn trên CineViet.'
   ],
-  '/gioi-thieu': ['Giới thiệu CineViet | CineViet', 'Tìm hiểu các tính năng khám phá phim, thư viện cá nhân và trải nghiệm xem trên CineViet.'],
-  '/tro-giup': ['Trung tâm trợ giúp | CineViet', 'Hướng dẫn tìm phim, chọn tập, quản lý thư viện và xử lý sự cố phát.'],
-  '/lien-he': ['Liên hệ & báo lỗi | CineViet', `Liên hệ CineViet qua ${SUPPORT_EMAIL} để gửi góp ý, báo lỗi hoặc yêu cầu xem xét nội dung.`],
-  '/dieu-khoan': ['Điều khoản sử dụng | CineViet', 'Nguyên tắc sử dụng tài khoản, nội dung cộng đồng và giới hạn của dịch vụ CineViet.'],
-  '/quyen-rieng-tu': ['Chính sách quyền riêng tư | CineViet', 'Tìm hiểu dữ liệu tài khoản, lịch sử xem, lưu trữ trình duyệt và nguồn bên thứ ba.'],
-  '/ban-quyen': ['Bản quyền & yêu cầu nội dung | CineViet', 'Hướng dẫn gửi yêu cầu xem xét nội dung cho chủ thể quyền hoặc người được ủy quyền.']
+  '/gioi-thieu': ['Giới Thiệu Nền Tảng Xem Phim Online | CineViet', 'Tìm hiểu các tính năng khám phá phim, thư viện cá nhân và trải nghiệm xem trên CineViet.'],
+  '/tro-giup': ['Trung Tâm Trợ Giúp & Hướng Dẫn Xem Phim | CineViet', 'Hướng dẫn tìm phim, chọn tập, quản lý thư viện và xử lý sự cố phát nhanh chóng trên CineViet.'],
+  '/lien-he': ['Liên Hệ Hỗ Trợ & Báo Lỗi Xem Phim | CineViet', `Liên hệ CineViet qua ${SUPPORT_EMAIL} để gửi góp ý, báo lỗi hoặc yêu cầu xem xét nội dung.`],
+  '/dieu-khoan': ['Điều Khoản Sử Dụng Dịch Vụ Xem Phim | CineViet', 'Nguyên tắc sử dụng tài khoản, nội dung cộng đồng và giới hạn của dịch vụ CineViet.'],
+  '/quyen-rieng-tu': ['Chính Sách Bảo Mật & Quyền Riêng Tư | CineViet', 'Tìm hiểu dữ liệu tài khoản, lịch sử xem, lưu trữ trình duyệt và nguồn bên thứ ba trên CineViet.'],
+  '/ban-quyen': ['Bản Quyền & Yêu Cầu Gỡ Nội Dung | CineViet', 'Hướng dẫn gửi yêu cầu xem xét nội dung cho chủ thể quyền hoặc người được ủy quyền.']
 };
 
 function canonicalPath(pathname) {
@@ -104,18 +140,25 @@ function metadata(req, movie, origin, programmatic = null, itemList = null) {
     canonical = `/${encodeURIComponent(programmatic.url_slug)}`;
   } else if (movie && shortDetail) {
     const shortName = clean(movie.name);
-    title = `${shortName} — Phim Ngắn Dọc Full HD Vietsub | CineViet`;
-    description = clean(movie.content || movie.description || shortName).slice(0, 180) || `Xem trọn bộ phim ngắn dọc ${shortName} Full HD Vietsub trên CineViet.`;
+    title = `${shortName} — Phim Ngắn Full HD | CineViet`;
+    description = clean(movie.content || movie.description || '') || `Xem trọn bộ phim ngắn dọc ${shortName} Full HD Vietsub trên CineViet.`;
     canonical = `/short-phim/${encodeURIComponent(movie.slug)}`;
   } else if (movie && (detail || watch)) {
     const movieName = clean(movie.name);
     const originName = clean(movie.origin_name || '');
     const yearSuffix = movie.year ? ` (${clean(movie.year)})` : '';
-    title = `${movieName}${originName && originName.toLowerCase() !== movieName.toLowerCase() ? ` - ${originName}` : ''}${yearSuffix} | CineViet`;
-    description = clean(movie.content).slice(0, 180) || `Xem phim ${movieName}${yearSuffix} Full HD Vietsub, Thuyết minh và Song Ngữ trên CineViet.`;
+    const withOrigin = originName && originName.toLowerCase() !== movieName.toLowerCase()
+      ? `${movieName} - ${originName}${yearSuffix} | CineViet`
+      : `${movieName}${yearSuffix} | CineViet`;
+    const withoutOrigin = `${movieName}${yearSuffix} | CineViet`;
+    title = withOrigin.length <= MAX_TITLE_LEN ? withOrigin : withoutOrigin;
+    description = clean(movie.content) || `Xem phim ${movieName}${yearSuffix} Full HD Vietsub, Thuyết minh và Song Ngữ trên CineViet.`;
     canonical = `/phim/${encodeURIComponent(movie.slug)}`;
     if (watch) title = `Đang xem: ${movieName}${yearSuffix} | CineViet`;
   }
+
+  title = normalizeTitle(title);
+  description = normalizeDescription(description);
 
   const movieImage = [movie?.thumb_url, movie?.poster_url].find(url => typeof url === 'string' && /^https?:\/\//i.test(url));
   const fallbackImage = origin
@@ -313,6 +356,31 @@ function buildJsonLd(meta) {
   return null;
 }
 
+function buildBreadcrumbJsonLd(meta) {
+  if (!meta.origin || !meta.canonical) return null;
+  const homeUrl = `${meta.origin}/`;
+  const items = [{ '@type': 'ListItem', position: 1, name: 'Trang chủ', item: homeUrl }];
+  if (meta.pathname === '/') {
+    return { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: items };
+  }
+  if (meta.pathname.startsWith('/short-phim/')) {
+    items.push({ '@type': 'ListItem', position: 2, name: 'Short Phim', item: `${meta.origin}/short-phim` });
+    items.push({ '@type': 'ListItem', position: 3, name: clean(meta.movie?.name || meta.title), item: meta.canonical });
+  } else if (meta.detail && meta.movie) {
+    items.push({ '@type': 'ListItem', position: 2, name: 'Khám phá phim', item: `${meta.origin}/kham-pha` });
+    items.push({ '@type': 'ListItem', position: 3, name: clean(meta.movie.name || meta.title), item: meta.canonical });
+  } else if (meta.programmatic) {
+    items.push({ '@type': 'ListItem', position: 2, name: 'Khám phá phim', item: `${meta.origin}/kham-pha` });
+    items.push({ '@type': 'ListItem', position: 3, name: clean(meta.programmatic.h1 || meta.title), item: meta.canonical });
+  } else if (meta.pathname.startsWith('/dien-vien/')) {
+    items.push({ '@type': 'ListItem', position: 2, name: 'Diễn viên & Đạo diễn', item: `${meta.origin}/dien-vien` });
+    items.push({ '@type': 'ListItem', position: 3, name: clean(meta.title.replace(/\s*\|.*$/, '')), item: meta.canonical });
+  } else {
+    items.push({ '@type': 'ListItem', position: 2, name: clean(meta.title.replace(/\s*\|.*$/, '')), item: meta.canonical });
+  }
+  return { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: items };
+}
+
 function decorate(html, meta) {
   html = html
     .replace(/<title>[\s\S]*?<\/title>/i, '')
@@ -346,6 +414,10 @@ function decorate(html, meta) {
   const structuredData = buildJsonLd(meta);
   if (structuredData) {
     tags.push(`<script type="application/ld+json">${JSON.stringify(structuredData).replace(/</g, '\\u003c')}</script>`);
+  }
+  const breadcrumbData = buildBreadcrumbJsonLd(meta);
+  if (breadcrumbData) {
+    tags.push(`<script type="application/ld+json">${JSON.stringify(breadcrumbData).replace(/</g, '\\u003c')}</script>`);
   }
   return html.replace(/<\/head>/i, tags.join('\n') + '\n</head>');
 }
@@ -396,4 +468,4 @@ function sitemap(origin, slugs = []) {
     '</urlset>';
 }
 
-module.exports = { middleware, metadata, decorate, buildJsonLd, canonicalPath, sitemap, originOf, pages, SUPPORT_EMAIL };
+module.exports = { middleware, metadata, decorate, buildJsonLd, buildBreadcrumbJsonLd, normalizeTitle, normalizeDescription, canonicalPath, sitemap, originOf, pages, SUPPORT_EMAIL };

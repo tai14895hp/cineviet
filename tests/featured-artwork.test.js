@@ -12,15 +12,15 @@ test('featured artwork selects sharp original backdrops/posters from exact TMDb 
   service.fetchTmdb=async(endpoint,params,options)=>{calls.push([endpoint,params,options]);return{id:820000001,backdrops:[image('/small.jpg',1280,720),image('/best.jpg',3840,2160),image('/text.jpg',3840,2160,{iso_639_1:'en'}),image('/../../bad.jpg',8000,4500),image('/portrait.jpg',6000,9000)],posters:[image('/poster-small.jpg',500,750),image('/poster.jpg',2000,3000)]};};
   const result=await service.getMovieArtwork(identity(820000001));
   assert.equal(calls[0][0],'/movie/820000001/images');assert.equal(calls[0][2].timeoutMs,2500);
-  assert.equal(result.backdrop.url,'https://image.tmdb.org/t/p/original/best.jpg');assert.equal(result.backdrop.width,3840);
-  assert.match(result.backdrop.srcset,/w780\/best.jpg 780w/);assert.match(result.backdrop.srcset,/original\/best.jpg 3840w/);
-  assert.equal(result.poster.url,'https://image.tmdb.org/t/p/original/poster.jpg');
+  assert.equal(result.backdrop.url,'https://image.tmdb.org/t/p/w1280/best.jpg');assert.equal(result.backdrop.width,1280);
+  assert.match(result.backdrop.srcset,/w780\/best.jpg 780w/);assert.match(result.backdrop.srcset,/w1280\/best.jpg 1280w/);
+  assert.equal(result.poster.url,'https://image.tmdb.org/t/p/w500/poster.jpg');
 });
 test('artwork coalesces/cache requests per ID and media type, missing IDs never search by name',async()=>{
   const service=new TmdbService(),calls=[];
   service.fetchTmdb=async endpoint=>{calls.push(endpoint);await tick();return{id:820000002,backdrops:[image(endpoint.startsWith('/tv')?'/tv.jpg':'/movie.jpg',1920,1080)],posters:[]};};
   await Promise.all([service.getMovieArtwork(identity(820000002)),service.getMovieArtwork(identity(820000002))]);await service.getMovieArtwork(identity(820000002));
-  assert.equal(calls.length,1);assert.equal((await service.getMovieArtwork(identity(820000002,'tv'))).backdrop.url,'https://image.tmdb.org/t/p/original/tv.jpg');assert.equal(calls.length,2);
+  assert.equal(calls.length,1);assert.equal((await service.getMovieArtwork(identity(820000002,'tv'))).backdrop.url,'https://image.tmdb.org/t/p/w1280/tv.jpg');assert.equal(calls.length,2);
   assert.equal(await service.getMovieArtwork({name:'Unverified matching title'}),null);assert.equal(calls.length,2);
 });
 test('confirmed absent images are empty, mismatched responses and unavailable TMDb cannot invent images',async()=>{

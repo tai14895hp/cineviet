@@ -401,17 +401,25 @@ router.get('/embed/vicdn/:videoId', async (req, res) => {
 // DESKTOP ROUTES
 // ==========================================
 
-// Home Page with Server-Side Hydration of real KKPhim data
+// Home Page with Server-Side Hydration of real KKPhim data + 60s rendered HTML micro-cache
+let homeSsrCache = { html: '', key: '', expiresAt: 0 };
 router.get('/', async (req, res) => {
   try {
     const [homeData, settings] = await Promise.all([kkphimService.getHomeData(), dbService.getSettings()]);
+    const now = Date.now();
+    const cacheKey = `${homeData?.spotlights?.[0]?.slug || ''}|${homeData?.latest?.[0]?.slug || ''}|${JSON.stringify(settings?.advertising?.ads || settings?.banner_config?.ads || [])}`;
+    if (homeSsrCache.html && homeSsrCache.key === cacheKey && now < homeSsrCache.expiresAt) {
+      res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=60');
+      return res.send(homeSsrCache.html);
+    }
     let rendered = await renderHomePage(homeData, settings);
     if (programmaticService && typeof programmaticService.getHomeInternalLinks === 'function') {
       const homeLinks = programmaticService.getHomeInternalLinks();
       const linksBlock = programmaticService.renderInternalLinksSection(homeLinks, 'Tuyển Tập & Từ Khóa Phim Thịnh Hành');
       if (linksBlock) rendered = rendered.replace(/<\/main>/i, `${linksBlock}\n</main>`);
     }
-    res.set('Cache-Control', 'private, no-cache');
+    homeSsrCache = { html: rendered, key: cacheKey, expiresAt: now + 60000 };
+    res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=60');
     res.send(rendered);
   } catch (err) {
     console.error('Error rendering home view:', err);

@@ -1078,36 +1078,132 @@ document.addEventListener('DOMContentLoaded', async () => {
     return el.value.split('\n').map(v => v.trim()).filter(v => /^https?:\/\//i.test(v));
   }
 
+  const AFF_SUB_LABELS = {
+    'web-home': 'Trang chủ',
+    'web-catalog': 'Danh sách / Khám phá',
+    'web-detail': 'Chi tiết phim',
+    'web-watch': 'Xem phim',
+    'web-short': 'Short phim',
+    'web-watch-party': 'Xem chung',
+    'web-ads-gate': 'Ads-gate',
+    'web-other': 'Trang khác',
+    'app-home': 'Trang chủ App',
+    'app-catalog': 'Khám phá App',
+    'app-detail': 'Chi tiết phim App',
+    'app-watch': 'Xem phim App',
+    'app-ads-gate': 'Ads-gate App',
+    'app-other': 'Khác trên App',
+    'other': 'Vị trí khác'
+  };
+
   function renderAffBreakdown(rows) {
-    const el = document.getElementById('aff-seed-breakdown');
-    if (!el) return;
+    const tbody = document.getElementById('analytics-aff-seed-tbody');
+    if (!tbody) return;
     if (!Array.isArray(rows) || rows.length === 0) {
-      el.innerHTML = '<p class="text-[11px] text-on-surface-variant px-2 py-1">Chưa có dữ liệu seed.</p>';
+      tbody.innerHTML = '<tr><td colspan="6" class="p-6 text-center text-on-surface-variant">Chưa có dữ liệu seed nào được ghi nhận.</td></tr>';
       return;
     }
-    const head = '<div class="grid grid-cols-12 gap-2 px-2 py-1 text-[10px] uppercase font-bold text-on-surface-variant/70 border-b border-surface-container-highest/50"><span class="col-span-5">Vị trí</span><span class="col-span-2 text-right">Tổng</span><span class="col-span-2 text-right">Hôm nay</span><span class="col-span-3 text-right">7 ngày</span></div>';
-    const body = rows.map(r => {
+    const grandTotal = rows.reduce((sum, r) => sum + (Number(r.total) || 0), 0) || 1;
+    tbody.innerHTML = rows.map(r => {
       const sub = String(r.sub || 'other');
-      return `<div class="grid grid-cols-12 gap-2 px-2 py-1.5 items-center border-b border-surface-container-highest/20">
-        <span class="col-span-5 font-mono text-on-surface truncate" title="${sub}">${sub}</span>
-        <span class="col-span-2 text-right font-semibold text-on-surface">${r.total || 0}</span>
-        <span class="col-span-2 text-right text-on-surface-variant">${r.today || 0}</span>
-        <span class="col-span-3 text-right text-on-surface-variant">${r.last_7d || 0}</span>
-      </div>`;
+      const safeSub = sub.replace(/[<>&"']/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' }[c]));
+      const isApp = sub.startsWith('app-');
+      const label = AFF_SUB_LABELS[sub] || safeSub;
+      const total = Number(r.total) || 0;
+      const today = Number(r.today) || 0;
+      const last7d = Number(r.last_7d) || 0;
+      const pct = Math.min(100, Math.round((total / grandTotal) * 100));
+      const channelBadge = isApp
+        ? '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 text-[10px] font-bold"><span class="material-symbols-outlined text-[12px]">smartphone</span> App</span>'
+        : '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-400 border border-sky-500/25 text-[10px] font-bold"><span class="material-symbols-outlined text-[12px]">language</span> Web</span>';
+      const barColor = isApp ? 'bg-emerald-400' : 'bg-sky-400';
+      return `<tr class="hover:bg-surface-container-high/40 transition-colors">
+        <td class="p-3">
+          <div class="font-semibold text-on-surface">${label}</div>
+          <div class="text-[10px] font-mono text-on-surface-variant/80 mt-0.5">${safeSub}</div>
+        </td>
+        <td class="p-3">${channelBadge}</td>
+        <td class="p-3">
+          <div class="flex items-center gap-2">
+            <div class="flex-1 h-2 rounded-full bg-surface-container-highest overflow-hidden" style="min-width: 72px;">
+              <div class="h-full ${barColor} rounded-full" style="width: ${Math.max(pct, total > 0 ? 4 : 0)}%"></div>
+            </div>
+            <span class="text-[11px] font-semibold text-on-surface-variant w-9 text-right">${pct}%</span>
+          </div>
+        </td>
+        <td class="p-3 text-right">
+          <span class="inline-block px-2 py-0.5 rounded-md ${today > 0 ? 'bg-primary/15 text-primary font-bold' : 'text-on-surface-variant'}">${today.toLocaleString('vi-VN')}</span>
+        </td>
+        <td class="p-3 text-right text-amber-400 font-semibold">${last7d.toLocaleString('vi-VN')}</td>
+        <td class="p-3 text-right font-black text-on-surface">${total.toLocaleString('vi-VN')}</td>
+      </tr>`;
     }).join('');
-    el.innerHTML = head + body;
   }
 
   function refreshAffStat(aff) {
-    const aStatEl = document.getElementById('stat-aff-seed');
     if (!aff) return;
     const st = aff.stats || {};
-    const links = (aff.links || []).length;
+    const links = Array.isArray(aff.links) ? aff.links.length : 0;
+    const enabled = aff.enabled === true;
+
+    // Compact badge inside Settings card
+    const aStatEl = document.getElementById('stat-aff-seed');
     if (aStatEl) {
-      const prefix = (st.sub && st.sub !== 'all') ? `[${st.sub}] ` : '';
-      aStatEl.textContent = `${prefix}Đã seed: ${st.total || 0} • Hôm nay: ${st.today || 0} • 7 ngày: ${st.last_7d || 0} • ${links} link`;
+      aStatEl.textContent = `${enabled ? 'Đang bật' : 'Đang tắt'} • ${links} link • Hôm nay: ${(st.today || 0).toLocaleString('vi-VN')}`;
     }
-    renderAffBreakdown(st.sub_breakdown);
+
+    // Status pill in Analytics tab
+    const pill = document.getElementById('analytics-aff-seed-status-pill');
+    if (pill) {
+      if (enabled) {
+        pill.className = 'px-3 py-1.5 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 flex items-center gap-1.5 whitespace-nowrap';
+        pill.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> Đang bật • ${links} link`;
+      } else {
+        pill.className = 'px-3 py-1.5 rounded-full text-xs font-bold bg-surface-container-highest text-on-surface-variant flex items-center gap-1.5 whitespace-nowrap';
+        pill.innerHTML = `<span class="w-2 h-2 rounded-full bg-slate-400"></span> Đang tắt • ${links} link`;
+      }
+    }
+
+    // KPI metric cards in Analytics tab
+    const todayEl = document.getElementById('analytics-aff-seed-today');
+    const last7dEl = document.getElementById('analytics-aff-seed-7d');
+    const totalEl = document.getElementById('analytics-aff-seed-total');
+    const linksSubEl = document.getElementById('analytics-aff-seed-links-sub');
+    const subBadgeEl = document.getElementById('analytics-aff-seed-sub-badge');
+    if (todayEl) todayEl.textContent = (st.today || 0).toLocaleString('vi-VN');
+    if (last7dEl) last7dEl.textContent = (st.last_7d || 0).toLocaleString('vi-VN');
+    if (totalEl) totalEl.textContent = (st.total || 0).toLocaleString('vi-VN');
+    if (linksSubEl) linksSubEl.textContent = `${links} link xoay vòng • giãn cách ${aff.cap_hours || 12}h`;
+    if (subBadgeEl) {
+      const sel = document.getElementById('aff-seed-sub-filter');
+      const selectedLabel = sel && sel.selectedIndex >= 0 ? sel.options[sel.selectedIndex].text : 'Tất cả vị trí';
+      subBadgeEl.textContent = `Hiển thị: ${selectedLabel}`;
+    }
+
+    // Web vs App split bar
+    const rows = Array.isArray(st.sub_breakdown) ? st.sub_breakdown : [];
+    let webSum = 0, appSum = 0;
+    rows.forEach(r => {
+      const s = String(r.sub || '');
+      const t = Number(r.total) || 0;
+      if (s.startsWith('app-')) appSum += t;
+      else webSum += t;
+    });
+    const splitTotal = webSum + appSum;
+    const webPct = splitTotal > 0 ? Math.round((webSum / splitTotal) * 100) : 100;
+    const appPct = splitTotal > 0 ? (100 - webPct) : 0;
+    const webCountEl = document.getElementById('analytics-aff-seed-web-count');
+    const appCountEl = document.getElementById('analytics-aff-seed-app-count');
+    const webBarEl = document.getElementById('analytics-aff-seed-web-bar');
+    const appBarEl = document.getElementById('analytics-aff-seed-app-bar');
+    const ratioSubEl = document.getElementById('analytics-aff-seed-ratio-sub');
+    if (webCountEl) webCountEl.textContent = webSum.toLocaleString('vi-VN');
+    if (appCountEl) appCountEl.textContent = appSum.toLocaleString('vi-VN');
+    if (webBarEl) webBarEl.style.width = `${webPct}%`;
+    if (appBarEl) appBarEl.style.width = `${appPct}%`;
+    if (ratioSubEl) ratioSubEl.textContent = splitTotal > 0 ? `Web ${webPct}% • App ${appPct}%` : 'Web ăn web • App ăn app';
+
+    renderAffBreakdown(rows);
   }
 
   async function reloadAffStats() {
@@ -1123,6 +1219,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   document.getElementById('aff-seed-sub-filter')?.addEventListener('change', reloadAffStats);
+  document.getElementById('btn-jump-aff-analytics')?.addEventListener('click', () => {
+    const analyticsNav = document.querySelector('.admin-nav-btn[data-tab="tab-analytics"]');
+    if (analyticsNav) analyticsNav.click();
+    setTimeout(() => {
+      document.getElementById('analytics-aff-seed-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 150);
+  });
 
   document.getElementById('btn-save-aff-seed')?.addEventListener('click', async () => {
     const saveBtn = document.getElementById('btn-save-aff-seed');
@@ -1747,6 +1850,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
 
       renderUserAnalytics(stats.userStats, stats);
+      reloadAffStats();
 
       // Render Top 10 Movies
       const topTbody = document.getElementById('top-movies-table-body');

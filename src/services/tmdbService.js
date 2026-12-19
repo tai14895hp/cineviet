@@ -22,10 +22,17 @@ function selectArtwork(images, kind) {
 }
 function artworkImage(image, kind) {
   if (!image) return null;
-  const sizes = kind === 'backdrop' ? [780, 1280] : [342, 500, 780];
-  const original = `${TMDB_IMG}/original${image.file_path}`;
-  return { url: original, width: image.width, height: image.height,
-    srcset: [...sizes.filter(width => width < image.width).map(width => `${TMDB_IMG}/w${width}${image.file_path} ${width}w`), `${original} ${image.width}w`].join(', ') };
+  const sizes = kind === 'backdrop' ? [300, 780, 1280] : [185, 342, 500];
+  const available = sizes.filter(width => width <= image.width);
+  const picked = available.length ? available : [sizes[0]];
+  const defaultWidth = picked[picked.length - 1];
+  const url = `${TMDB_IMG}/w${defaultWidth}${image.file_path}`;
+  return {
+    url,
+    width: Math.min(image.width, defaultWidth),
+    height: Math.round(image.height * (Math.min(image.width, defaultWidth) / image.width)),
+    srcset: picked.map(width => `${TMDB_IMG}/w${width}${image.file_path} ${width}w`).join(', ')
+  };
 }
 
 function ratingReference(movie) {

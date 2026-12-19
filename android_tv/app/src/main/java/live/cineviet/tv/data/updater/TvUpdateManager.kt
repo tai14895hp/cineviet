@@ -86,7 +86,7 @@ object TvUpdateManager {
         }
 
         // Official GitHub Releases latest fallback
-        val githubUrl = "https://github.com/harryzikko/ttphim/releases/latest/download/CineViet-AndroidTV-release.apk"
+        val githubUrl = "https://github.com/tai14895hp/cineviet/releases/latest/download/CineViet-AndroidTV-release.apk"
         if (!candidates.contains(githubUrl)) {
             candidates.add(githubUrl)
         }

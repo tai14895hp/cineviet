@@ -35,7 +35,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
     {'title': 'Tâm Lý', 'slug': 'tam-ly'},
     {'title': 'Võ Thuật', 'slug': 'vo-thuat'},
     {'title': 'Phiêu Lưu', 'slug': 'phieu-luu'},
-    {'title': 'Chiếu Rạp', 'slug': 'chieu-rap'},
     {'title': 'Bí Ẩn', 'slug': 'bi-an'},
     {'title': 'Chiến Tranh', 'slug': 'chien-tranh'},
     {'title': 'Âm Nhạc', 'slug': 'am-nhac'},
@@ -92,29 +91,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
     final catSlug = _categoryFilters[_selectedCategoryIndex]['slug']!;
     final typeSlug = _typeFilters[_selectedTypeIndex]['slug']!;
 
-    if (countrySlug.isNotEmpty) {
-      return await ApiService.getMoviesByCountry(countrySlug, page: page);
-    } else if (catSlug.isNotEmpty) {
-      return await ApiService.getMoviesByCategory(catSlug, page: page);
-    } else {
-      switch (typeSlug) {
-        case 'phim-chieu-rap':
-        case 'chieu-rap':
-          return await ApiService.getCinemaMovies(page: page);
-        case 'phim-le':
-          return await ApiService.getSingleMovies(page: page);
-        case 'phim-bo':
-          return await ApiService.getSeriesMovies(page: page);
-        case 'hoat-hinh':
-          return await ApiService.getAnimeMovies(page: page);
-        case 'song-ngu':
-          return await ApiService.getSongNguMovies(page: page);
-        case 'tv-shows':
-          return await ApiService.getTvShows(page: page);
-        default:
-          return await ApiService.getNewMovies(page: page);
-      }
-    }
+    return ApiService.getCatalog(
+      type: typeSlug,
+      category: catSlug,
+      country: countrySlug,
+      page: page,
+    );
   }
 
   Future<void> _loadMovies({bool isRefresh = false}) async {
@@ -202,7 +184,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
               scrollDirection: Axis.horizontal,
               itemCount: _typeFilters.length,
               itemBuilder: (context, idx) {
-                final isSel = idx == _selectedTypeIndex && !activeCat && !activeCountry;
+                final isSel = idx == _selectedTypeIndex;
                 final isSongNgu = _typeFilters[idx]['slug'] == 'song-ngu';
                 return Padding(
                   padding: const EdgeInsets.only(right: 8),
@@ -221,8 +203,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
                     onSelected: (_) {
                       setState(() {
                         _selectedTypeIndex = idx;
-                        _selectedCategoryIndex = 0;
-                        _selectedCountryIndex = 0;
                       });
                       _loadMovies(isRefresh: true);
                     },
@@ -263,7 +243,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
                     onSelected: (_) {
                       setState(() {
                         _selectedCategoryIndex = idx;
-                        if (idx > 0) _selectedCountryIndex = 0;
                       });
                       _loadMovies(isRefresh: true);
                     },
@@ -304,7 +283,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
                     onSelected: (_) {
                       setState(() {
                         _selectedCountryIndex = idx;
-                        if (idx > 0) _selectedCategoryIndex = 0;
                       });
                       _loadMovies(isRefresh: true);
                     },

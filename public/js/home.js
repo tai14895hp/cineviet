@@ -31,7 +31,43 @@ document.addEventListener('DOMContentLoaded', async () => {
     try { const url = new URL(value, window.location.href); return /^https?:$/.test(url.protocol) ? url.href : '/favicon.svg'; }
     catch (_) { return '/favicon.svg'; }
   };
-  console.log('[CineViet] Initializing Home Page with live API data...');
+  const LAZY_PLACEHOLDER = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2 3'%3E%3C/svg%3E";
+  const optPosterUrl = (url, width = 320) => {
+    const raw = String(url || '').trim();
+    if (/^https:\/\/(?:phimimg\.com|img\.phimapi\.com)\//i.test(raw)) {
+      return `/api/img?u=${encodeURIComponent(raw)}&w=${width}`;
+    }
+    return raw;
+  };
+  const lazyImgObserver = typeof IntersectionObserver !== 'undefined'
+    ? new IntersectionObserver((entries, obs) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const el = entry.target;
+          if (el.dataset.src) {
+            el.src = el.dataset.src;
+            delete el.dataset.src;
+          }
+          if (el.dataset.bg) {
+            el.style.backgroundImage = `url(${JSON.stringify(el.dataset.bg)})`;
+            delete el.dataset.bg;
+          }
+          obs.unobserve(el);
+        }
+      }, { rootMargin: '80px 0px' })
+    : null;
+  function observeLazyImages(root) {
+    const nodes = (root || document).querySelectorAll('img[data-src], [data-bg]');
+    if (!lazyImgObserver) {
+      nodes.forEach(el => {
+        if (el.dataset.src) { el.src = el.dataset.src; delete el.dataset.src; }
+        if (el.dataset.bg) { el.style.backgroundImage = `url(${JSON.stringify(el.dataset.bg)})`; delete el.dataset.bg; }
+      });
+      return;
+    }
+    nodes.forEach(el => lazyImgObserver.observe(el));
+  }
+  observeLazyImages(document);
 
   // Initialize interactive quick genre navigation pills immediately
   initQuickGenreBar();
@@ -44,41 +80,29 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
 
-    console.log('[CineViet] Home data loaded successfully:', {
-      spotlights: homeData.spotlights?.length,
-      latest: homeData.latest?.length,
-      cinema: homeData.cinema?.length,
-      series: homeData.series?.length,
-      rankings: homeData.rankings?.length
-    });
-
     renderHeroSpotlight(homeData.spotlights || []);
     renderSection2Latest(homeData.latest || []);
 
-    // Rail 1: Phim Chiếu Rạp Bom Tấn
-    renderSectionRail('rail-chieu-rap', homeData.cinema, 'chieurap');
-    wireScrollButtons('btn-chieurap-prev', 'btn-chieurap-next', 'rail-chieu-rap');
-
-    // Rail 2: Phim Bộ Đang Thịnh Hành
-    renderSectionRail('rail-phim-bo', homeData.series, 'series');
-    wireScrollButtons('btn-phimbo-prev', 'btn-phimbo-next', 'rail-phim-bo');
-
-    // Rail 3: Top 10 Thịnh Hành Hôm Nay
-    renderSection4Top10(homeData.rankings || []);
-
-    // Rail 4: Phim Lẻ Đặc Sắc Tuyển Chọn
-    renderSectionRail('rail-phim-le', homeData.singles, 'default');
-    wireScrollButtons('btn-phimle-prev', 'btn-phimle-next', 'rail-phim-le');
-
-    // Rail 5: TV Shows & Gameshow Giải Trí
-    renderSectionRail('rail-tv-shows', homeData.tvshows, 'tvshows');
-    wireScrollButtons('btn-tvshows-prev', 'btn-tvshows-next', 'rail-tv-shows');
-
-    // Rail 6: Thế Giới Anime & Hoạt Hình
-    renderSectionRail('rail-anime', homeData.anime, 'anime');
-    wireScrollButtons('btn-anime-prev', 'btn-anime-next', 'rail-anime');
-
-    renderSection3Categories(homeData);
+    // Chunk below-the-fold rail rendering so main thread stays responsive (TBT ~ 0ms)
+    const scheduleTask = fn => new Promise(resolve => setTimeout(() => { try { fn(); } finally { resolve(); } }, 0));
+    await scheduleTask(() => {
+      renderSectionRail('rail-chieu-rap', homeData.cinema, 'chieurap');
+      wireScrollButtons('btn-chieurap-prev', 'btn-chieurap-next', 'rail-chieu-rap');
+      renderSectionRail('rail-phim-bo', homeData.series, 'series');
+      wireScrollButtons('btn-phimbo-prev', 'btn-phimbo-next', 'rail-phim-bo');
+    });
+    await scheduleTask(() => {
+      renderSection4Top10(homeData.rankings || []);
+      renderSectionRail('rail-phim-le', homeData.singles, 'default');
+      wireScrollButtons('btn-phimle-prev', 'btn-phimle-next', 'rail-phim-le');
+    });
+    await scheduleTask(() => {
+      renderSectionRail('rail-tv-shows', homeData.tvshows, 'tvshows');
+      wireScrollButtons('btn-tvshows-prev', 'btn-tvshows-next', 'rail-tv-shows');
+      renderSectionRail('rail-anime', homeData.anime, 'anime');
+      wireScrollButtons('btn-anime-prev', 'btn-anime-next', 'rail-anime');
+      renderSection3Categories(homeData);
+    });
 
   } catch (err) {
     console.error('[CineViet] Failed to load home data:', err);
@@ -120,6 +144,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const layer1 = document.getElementById('hero-bg-layer-1');
     const layer2 = document.getElementById('hero-bg-layer-2');
     let activeBgSlot = 1;
+    let isInitialSlide = true;
 
     const heroTitle = heroSection.querySelector('h1.font-display-hero') || heroSection.querySelector('h1');
     const heroSubTitle = heroSection.querySelector('p.font-headline-sm');
@@ -145,14 +170,25 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!movie) return;
 
         if (layer1 && layer2) {
-          const nextLayer = activeBgSlot === 1 ? layer2 : layer1;
-          const previousLayer = activeBgSlot === 1 ? layer1 : layer2;
-          window.HeroArtwork.setBackdrop(nextLayer, movie, false);
-          nextLayer.className = 'hero-bg-layer active';
-          nextLayer.setAttribute('aria-hidden', 'false');
-          previousLayer.className = 'hero-bg-layer prev';
-          previousLayer.setAttribute('aria-hidden', 'true');
-          activeBgSlot = activeBgSlot === 1 ? 2 : 1;
+          const ssrImg = layer1.querySelector('img');
+          if (isInitialSlide && index === 0 && ssrImg && ssrImg.getAttribute('src')) {
+            isInitialSlide = false;
+            layer1.className = 'hero-bg-layer active';
+            layer1.setAttribute('aria-hidden', 'false');
+            layer2.className = 'hero-bg-layer';
+            layer2.setAttribute('aria-hidden', 'true');
+            activeBgSlot = 1;
+          } else {
+            isInitialSlide = false;
+            const nextLayer = activeBgSlot === 1 ? layer2 : layer1;
+            const previousLayer = activeBgSlot === 1 ? layer1 : layer2;
+            window.HeroArtwork.setBackdrop(nextLayer, movie, false);
+            nextLayer.className = 'hero-bg-layer active';
+            nextLayer.setAttribute('aria-hidden', 'false');
+            previousLayer.className = 'hero-bg-layer prev';
+            previousLayer.setAttribute('aria-hidden', 'true');
+            activeBgSlot = activeBgSlot === 1 ? 2 : 1;
+          }
         }
 
         // 4. Update texts and badges
@@ -215,10 +251,10 @@ document.addEventListener('DOMContentLoaded', async () => {
           heroPosterRank.textContent = 'Phim nổi bật';
         }
 
-        // 5. Update slide indicator dots under large poster
+        // 5. Update slide indicator dots under large poster (24x24px accessible touch target)
         if (dotsContainer) {
           dotsContainer.innerHTML = spotlights.map((_, idx) => `
-            <button class="h-1.5 rounded-full ${idx === index ? 'w-6 bg-primary-container' : 'w-2 bg-white/30 hover:bg-white/60'} cursor-pointer" data-index="${idx}" aria-label="Chuyển đến phim ${idx + 1}" aria-current="${idx === index ? 'true' : 'false'}" type="button"></button>
+            <button class="min-w-[24px] min-h-[24px] p-1.5 flex items-center justify-center cursor-pointer" data-index="${idx}" aria-label="Chuyển đến phim ${idx + 1}" aria-current="${idx === index ? 'true' : 'false'}" type="button"><span class="block h-1.5 rounded-full ${idx === index ? 'w-6 bg-primary-container' : 'w-2 bg-white/30 hover:bg-white/60'}"></span></button>
           `).join('');
 
           dotsContainer.querySelectorAll('button').forEach((btn, idx) => {
@@ -326,23 +362,28 @@ document.addEventListener('DOMContentLoaded', async () => {
       };
     }
 
-    // Render poster thumbnails into rail if element exists
+    // Render poster thumbnails into rail if element exists (lazy-loaded & WebP resized to 180px)
     if (indicatorRail) {
+      const thumbUrlFor = (m) => {
+        const raw = m.hero_poster_url || m.poster_url || m.thumb_url || '';
+        if (/image\.tmdb\.org\/t\/p\/w\d+\//.test(raw)) return raw.replace(/\/t\/p\/w\d+\//, '/t/p/w185/');
+        return optPosterUrl(raw, 180);
+      };
       indicatorRail.innerHTML = spotlights.map((m, idx) => `
         <button type="button" aria-label="Chuyển đến phim ${idx + 1}" aria-pressed="${idx === 0}" class="spotlight-thumb-btn ${idx === 0 ? 'active-thumb ring-2 ring-primary-container opacity-100' : 'ring-1 ring-white/10 opacity-60 hover:opacity-100'} relative w-[70px] sm:w-[78px] md:w-[86px] rounded-xl bg-surface-container-high shrink-0 cursor-pointer text-left select-none" data-index="${idx}">
-          <img alt="" class="w-full aspect-[2/3] object-contain" loading="lazy" />
+          <img src="${LAZY_PLACEHOLDER}" data-src="${escapeHtml(thumbUrlFor(m))}" alt="" class="w-full aspect-[2/3] object-contain" loading="lazy" decoding="async" />
           <span class="spotlight-thumb-dot hidden"></span>
         </button>
       `).join('');
 
       indicatorRail.querySelectorAll('.spotlight-thumb-btn').forEach((card, idx) => {
-        window.HeroArtwork.setPoster(card.querySelector('img'), spotlights[idx]);
         card.addEventListener('click', (e) => {
           e.preventDefault();
           updateSlide(idx);
         });
       });
 
+      observeLazyImages(indicatorRail);
       enableDragScroll(indicatorRail);
     }
 
@@ -393,7 +434,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     grid.innerHTML = displayList.map(movie => `
       <div class="movie-card group relative rounded-xl overflow-hidden bg-surface-container flex flex-col cursor-pointer border border-white/5" onclick="window.location.href='/phim/${movie.slug}'">
         <div class="relative w-full aspect-[2/3] overflow-hidden bg-surface-container-high">
-          <img src="${movie.poster_url || movie.thumb_url}" alt="${movie.name}" loading="lazy" class="w-full h-full object-cover transition-transform duration-700 group-hover:scale-108" />
+          <img src="${LAZY_PLACEHOLDER}" data-src="${optPosterUrl(movie.poster_url || movie.thumb_url)}" alt="${movie.name}" loading="lazy" decoding="async" class="w-full h-full object-cover transition-transform duration-700 group-hover:scale-108" />
           
           <!-- Badges -->
           <div class="absolute top-2 left-2 flex flex-col gap-1 z-10 items-start pointer-events-none">
@@ -431,6 +472,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         </div>
       </div>
     `).join('');
+    observeLazyImages(grid);
   }
 
   // --- 4. SECTION 3: KHÁM PHÁ THEO KHU VỰC & THỂ LOẠI ---
@@ -457,6 +499,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         tabBtnRegion.className = 'flex items-center gap-1.5 px-4 py-1.5 rounded-full font-label-md text-label-md text-on-surface-variant hover:text-on-surface transition-all cursor-pointer';
         panelGenre.classList.remove('hidden');
         panelRegion.classList.add('hidden');
+        observeLazyImages(panelGenre);
       };
     }
   }
@@ -503,7 +546,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
           <!-- 2. CINEMA POSTER CARD (Right Block, Never Covers Number) -->
           <div class="relative w-[180px] sm:w-[200px] md:w-[220px] aspect-[2/3] rounded-2xl overflow-hidden bg-surface-container shadow-[0_12px_36px_rgba(0,0,0,0.85)] border border-white/10 transition-all duration-300 group-hover:shadow-[0_18px_48px_rgba(0,0,0,0.95)] group-hover:border-primary/50 shrink-0">
-            <img src="${escapeHtml(safeImageUrl(movie.poster_url || movie.thumb_url))}" alt="${escapeHtml(movie.name)}" loading="lazy" class="w-full h-full object-cover transition-transform duration-700 group-hover:scale-108" />
+            <img src="${LAZY_PLACEHOLDER}" data-src="${escapeHtml(optPosterUrl(safeImageUrl(movie.poster_url || movie.thumb_url)))}" alt="${escapeHtml(movie.name)}" loading="lazy" decoding="async" class="w-full h-full object-cover transition-transform duration-700 group-hover:scale-108" />
 
             <!-- Corner Rank Badges (Horizontal & Sleek) -->
             <div class="absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5 flex-wrap max-w-[85%] pointer-events-none">
@@ -530,7 +573,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             <!-- Bottom Gradient Overlay & Real Metadata -->
             <div class="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-[#0B0B0C] via-[#0B0B0C]/90 to-transparent z-10 flex flex-col gap-1">
-              <h4 class="font-label-md text-label-md font-bold text-on-surface truncate group-hover:text-primary transition-colors">${escapeHtml(movie.name)}</h4>
+              <h3 class="font-label-md text-label-md font-bold text-on-surface truncate group-hover:text-primary transition-colors">${escapeHtml(movie.name)}</h3>
               <div class="flex items-center justify-between text-on-surface-variant font-body-sm text-[11px]">
                 <span class="flex items-center gap-1.5 text-amber-400 font-bold">
                   <span class="material-symbols-outlined text-[14px] text-primary">visibility</span>
@@ -558,6 +601,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       };
     }
     enableDragScroll(rail);
+    observeLazyImages(rail);
   }
 
   // --- 6. GENERIC RAIL RENDERER (Cinema, Series, Singles, TV Shows, Anime) ---
@@ -588,7 +632,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       return `
         <div class="movie-card group relative rounded-xl overflow-hidden bg-surface-container flex flex-col cursor-pointer border border-white/5 w-[155px] sm:w-[175px] md:w-[195px] shrink-0" onclick="window.location.href='/phim/${movie.slug}'">
           <div class="relative w-full aspect-[2/3] overflow-hidden bg-surface-container-high">
-            <img src="${movie.poster_url || movie.thumb_url}" alt="${movie.name}" loading="lazy" class="w-full h-full object-cover transition-transform duration-700 group-hover:scale-108" />
+            <img src="${LAZY_PLACEHOLDER}" data-src="${optPosterUrl(movie.poster_url || movie.thumb_url)}" alt="${movie.name}" loading="lazy" decoding="async" class="w-full h-full object-cover transition-transform duration-700 group-hover:scale-108" />
             <div class="absolute top-2 left-2 flex flex-col gap-1 z-10 items-start pointer-events-none">
               ${songNguBadge}
               ${badgeHtml}
@@ -619,6 +663,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         </div>
       `;
     }).join('');
+    observeLazyImages(rail);
   }
 
   function wireScrollButtons(prevBtnId, nextBtnId, railId, scrollAmount = 360) {

@@ -509,6 +509,92 @@
             </table>
           </div>
         </div>
+        <!-- Shopee Affiliate Cookie Seeder Analytics -->
+        <div id="analytics-aff-seed-section" class="p-6 rounded-2xl bg-surface-container border border-surface-container-highest/60 shadow space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-surface-container-highest/40 pb-4">
+            <div class="flex items-center gap-3">
+              <span class="p-2.5 rounded-xl bg-primary/10 text-primary material-symbols-outlined text-[24px]">link</span>
+              <div>
+                <h3 class="font-display text-lg font-bold text-on-surface">Thống Kê Seeder Affiliate Shopee</h3>
+                <p class="text-xs text-on-surface-variant">Theo dõi lượt seed cookie xoay vòng thực tế theo từng vị trí (Web ăn web · App ăn app)</p>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+              <select id="aff-seed-sub-filter" class="px-3 py-1.5 rounded-xl bg-surface-container-high text-on-surface text-xs font-semibold border border-surface-container-highest focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer">
+                <option value="all">Tất cả vị trí</option>
+                <option value="web-home">Web · Trang chủ</option>
+                <option value="web-catalog">Web · Danh sách</option>
+                <option value="web-detail">Web · Chi tiết phim</option>
+                <option value="web-watch">Web · Xem phim</option>
+                <option value="web-short">Web · Short phim</option>
+                <option value="web-ads-gate">Web · Ads-gate</option>
+                <option value="web-other">Web · Trang khác</option>
+                <option value="app-home">App · Trang chủ</option>
+                <option value="app-catalog">App · Khám phá</option>
+                <option value="app-detail">App · Chi tiết</option>
+                <option value="app-watch">App · Xem phim</option>
+                <option value="app-ads-gate">App · Ads-gate</option>
+              </select>
+              <div id="analytics-aff-seed-status-pill" class="px-3 py-1.5 rounded-full text-xs font-bold bg-surface-container-highest text-on-surface-variant flex items-center gap-1.5 whitespace-nowrap">
+                <span class="w-2 h-2 rounded-full bg-slate-400"></span> Đang tải...
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="p-4 rounded-xl bg-surface-container-high border border-surface-container-highest/40">
+              <span class="text-xs text-on-surface-variant font-semibold uppercase tracking-wider block">Hôm Nay</span>
+              <div id="analytics-aff-seed-today" class="text-2xl font-black font-display text-primary mt-1">--</div>
+              <span id="analytics-aff-seed-today-sub" class="text-[11px] text-on-surface-variant">lượt seed ghi nhận</span>
+            </div>
+            <div class="p-4 rounded-xl bg-surface-container-high border border-surface-container-highest/40">
+              <span class="text-xs text-on-surface-variant font-semibold uppercase tracking-wider block">7 Ngày Qua</span>
+              <div id="analytics-aff-seed-7d" class="text-2xl font-black font-display text-amber-400 mt-1">--</div>
+              <span class="text-[11px] text-on-surface-variant">lượt seed trong tuần</span>
+            </div>
+            <div class="p-4 rounded-xl bg-surface-container-high border border-surface-container-highest/40">
+              <span class="text-xs text-on-surface-variant font-semibold uppercase tracking-wider block">Tổng Toàn Thời Gian</span>
+              <div id="analytics-aff-seed-total" class="text-2xl font-black font-display text-emerald-400 mt-1">--</div>
+              <span id="analytics-aff-seed-links-sub" class="text-[11px] text-on-surface-variant">0 link xoay vòng</span>
+            </div>
+            <div class="p-4 rounded-xl bg-surface-container-high border border-surface-container-highest/40">
+              <span class="text-xs text-on-surface-variant font-semibold uppercase tracking-wider block">Phân Bổ Web / App</span>
+              <div class="flex items-center justify-between text-xs font-bold mt-2">
+                <span class="text-sky-400 flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">language</span> Web: <span id="analytics-aff-seed-web-count">0</span></span>
+                <span class="text-emerald-400 flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">smartphone</span> App: <span id="analytics-aff-seed-app-count">0</span></span>
+              </div>
+              <div class="w-full h-2 rounded-full bg-surface-container-highest overflow-hidden flex mt-2">
+                <div id="analytics-aff-seed-web-bar" class="h-full bg-sky-400 transition-all" style="width: 100%"></div>
+                <div id="analytics-aff-seed-app-bar" class="h-full bg-emerald-400 transition-all" style="width: 0%"></div>
+              </div>
+              <span id="analytics-aff-seed-ratio-sub" class="text-[10px] text-on-surface-variant mt-1.5 block">Web ăn web • App ăn app</span>
+            </div>
+          </div>
+
+          <div>
+            <h4 class="text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-3 flex items-center justify-between">
+              <span>Chi Tiết Seed Theo Vị Trí (Placement)</span>
+              <span id="analytics-aff-seed-sub-badge" class="text-[11px] text-on-surface-variant font-normal">Hiển thị: Tất cả vị trí</span>
+            </h4>
+            <div class="overflow-x-auto rounded-xl border border-surface-container-highest/40">
+              <table class="w-full text-left text-xs text-on-surface">
+                <thead class="bg-surface-container-highest/40 text-on-surface-variant uppercase font-bold text-[10px] tracking-wider">
+                  <tr>
+                    <th class="p-3">Vị Trí</th>
+                    <th class="p-3">Kênh</th>
+                    <th class="p-3" style="min-width: 150px;">Tỷ Trọng</th>
+                    <th class="p-3 text-right">Hôm Nay</th>
+                    <th class="p-3 text-right">7 Ngày</th>
+                    <th class="p-3 text-right">Tổng Cộng</th>
+                  </tr>
+                </thead>
+                <tbody id="analytics-aff-seed-tbody" class="divide-y divide-surface-container-highest/30">
+                  <tr><td colspan="6" class="p-6 text-center text-on-surface-variant">Chưa có dữ liệu seed.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
         <!-- Popunder & Ads Monetization Metrics -->
         <div class="p-6 rounded-2xl bg-surface-container border border-surface-container-highest/60 shadow space-y-5">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-surface-container-highest/40 pb-4">
@@ -1443,21 +1529,10 @@
                 <p class="text-xs text-on-surface-variant mt-1">Bắt click điều hướng đầu tiên mỗi phiên để mở tab nền Shopee (set cookie affiliate). Dán tay hoặc tải CSV — hệ thống tự xoay vòng. Khi bật mục này, Clickadu sẽ tự động tắt.</p>
               </div>
               <div class="flex items-center gap-2">
-                <select id="aff-seed-sub-filter" class="px-3 py-1.5 rounded-full bg-surface-container-high text-on-surface text-xs border border-surface-container-highest focus:outline-none focus:ring-1 focus:ring-primary">
-                  <option value="all">Tất cả vị trí</option>
-                  <option value="web-home">Web · Trang chủ</option>
-                  <option value="web-catalog">Web · Danh sách</option>
-                  <option value="web-detail">Web · Chi tiết phim</option>
-                  <option value="web-watch">Web · Xem phim</option>
-                  <option value="web-short">Web · Short phim</option>
-                  <option value="web-ads-gate">Web · Ads-gate</option>
-                  <option value="app-home">App · Trang chủ</option>
-                  <option value="app-catalog">App · Danh sách</option>
-                  <option value="app-detail">App · Chi tiết</option>
-                  <option value="app-watch">App · Xem phim</option>
-                  <option value="app-ads-gate">App · Ads-gate</option>
-                </select>
                 <span id="stat-aff-seed" class="px-2.5 py-1 rounded-full bg-surface-container-high text-on-surface-variant border border-surface-container-highest text-xs font-semibold whitespace-nowrap">Chưa tải</span>
+                <button type="button" id="btn-jump-aff-analytics" class="px-3 py-1 rounded-full bg-primary/10 hover:bg-primary/20 text-primary border border-primary/25 text-xs font-semibold flex items-center gap-1 transition-all cursor-pointer whitespace-nowrap">
+                  <span class="material-symbols-outlined text-[14px]">analytics</span> Xem thống kê
+                </button>
               </div>
             </div>
 
@@ -1504,16 +1579,7 @@
               </div>
 
               <div class="md:col-span-2 p-3 rounded-xl bg-surface-container-high/60 border border-surface-container-highest/40">
-                <span class="text-xs text-on-surface-variant block"><b class="text-on-surface">Web</b> mở link affiliate ở tab nền → desktop ra <b class="text-on-surface">đơn web</b>. <b class="text-on-surface">App</b> mở link affiliate thẳng vào app Shopee → <b class="text-on-surface">đơn app</b> (qua ads-gate). Cả hai dùng chung danh sách link xoay vòng ở trên; chọn ô "vị trí" ở góc phải để xem thống kê web/app riêng.</span>
-              </div>
-              <div class="md:col-span-2">
-                <div class="flex items-center justify-between mb-1">
-                  <span class="text-xs font-bold text-on-surface-variant uppercase">Thống kê seed theo vị trí</span>
-                  <span class="text-[11px] text-on-surface-variant">Web ăn web · App ăn app</span>
-                </div>
-                <div id="aff-seed-breakdown" class="rounded-xl bg-surface-container-high border border-surface-container-highest/40 p-2 max-h-64 overflow-y-auto text-xs">
-                  <p class="text-[11px] text-on-surface-variant px-2 py-1">Chưa có dữ liệu seed.</p>
-                </div>
+                <span class="text-xs text-on-surface-variant block"><b class="text-on-surface">Web</b> mở link affiliate ở tab nền → desktop ra <b class="text-on-surface">đơn web</b>. <b class="text-on-surface">App</b> mở link affiliate thẳng vào app Shopee → <b class="text-on-surface">đơn app</b>. Bảng thống kê chi tiết từng vị trí đã chuyển sang mục <b class="text-on-surface">Thống Kê Chi Tiết</b>.</span>
               </div>
             </div>
 
@@ -2357,7 +2423,7 @@
 
   <script src="/js/api.js?v=3.7.0"></script>
   <script src="/js/header.js?v=3.6.1"></script>
-  <script src="/js/admin.js?v=3.0.0"></script>
+  <script src="/js/admin.js?v=3.0.1"></script>
 <script defer src="/js/winter-holiday.js?v=1.4.0"></script>
 </body>
 </html>

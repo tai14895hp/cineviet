@@ -11,6 +11,27 @@
     catch (_) { return ''; }
   }
   const sourceKey = (engine, url) => `${engine}:${mediaUrl(url)}`;
+  function isNguonCSource(server, url) {
+    const name = String(server?.server_name || '').toLowerCase();
+    const u = String(url || '').toLowerCase();
+    return Boolean(
+      server?.is_nguonc ||
+      server?.server_type === 'nguonc' ||
+      name.includes('nguonc') ||
+      /^nc(\b|\s|\()/.test(name.trim()) ||
+      u.includes('streamc') ||
+      u.includes('nguonc')
+    );
+  }
+  function isVodphimBlockedSource(server, url) {
+    const u = String(url || '').toLowerCase();
+    return Boolean(
+      server?.is_vodphim ||
+      server?.server_type === 'vodphim' ||
+      u.includes('playembed.vip') ||
+      u.includes('vodphim.com')
+    );
+  }
   function candidates(servers, currentEpisode, serverIndex, failed = new Set()) {
     const result = [], seen = new Set(failed);
     (servers || []).forEach((server, index) => {
@@ -22,10 +43,26 @@
         const url = mediaUrl(episode[field]), key = sourceKey(engine, url);
         if (!url || seen.has(key)) continue;
         seen.add(key);
-        result.push({ serverIndex: index, episode, engine, url, label: server.server_name || `Server ${index + 1}`, sameServer: index === serverIndex });
+        result.push({
+          serverIndex: index,
+          episode,
+          engine,
+          url,
+          label: server.server_name || `Server ${index + 1}`,
+          sameServer: index === serverIndex,
+          isNguonC: isNguonCSource(server, url),
+          isVodphimBlocked: isVodphimBlockedSource(server, url)
+        });
       }
     });
-    return result.sort((a, b) => Number(a.engine === 'embed') - Number(b.engine === 'embed') || Number(a.sameServer) - Number(b.sameServer));
+    return result.sort((a, b) =>
+      Number(a.engine === 'embed') - Number(b.engine === 'embed') ||
+      Number(a.isVodphimBlocked) - Number(b.isVodphimBlocked) ||
+      Number(a.isNguonC) - Number(b.isNguonC) ||
+      (a.engine === 'embed'
+        ? Number(b.sameServer) - Number(a.sameServer)
+        : Number(a.sameServer) - Number(b.sameServer))
+    );
   }
   function offer({ container, servers, episode, serverIndex, time = 0, failed = new Set(), choose, retry, message }) {
     const options = candidates(servers, episode, serverIndex, failed);

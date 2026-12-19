@@ -170,6 +170,7 @@
 
   function mountSnowfall() {
     if (shouldSkipSnow()) return;
+    if ((window.innerWidth || 1280) < 768) return;
     if (!document.body || document.getElementById('cv-winter-snow')) return;
 
     var isCompact = (window.innerWidth || 1280) < 768 || (window.location.pathname || '').indexOf('/tv') === 0;
@@ -210,7 +211,7 @@
     if (document.querySelector('script[src*="/js/community-features.js"]')) return;
     var script = document.createElement('script');
     script.defer = true;
-    script.src = '/js/community-features.js?v=1.0.7';
+    script.src = '/js/community-features.js?v=1.0.8';
     document.body.appendChild(script);
   }
 
@@ -220,7 +221,12 @@
     }
     mountStringLights();
     mountFestiveLogo();
-    mountSnowfall();
+    var startSnow = function () { setTimeout(mountSnowfall, 3000); };
+    if (typeof window.requestIdleCallback === 'function') {
+      window.requestIdleCallback(startSnow, { timeout: 3500 });
+    } else {
+      startSnow();
+    }
     mountCommunityFeatures();
   }
 

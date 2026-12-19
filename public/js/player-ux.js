@@ -127,7 +127,8 @@
     }
     function armDeadline() {
       if (deadline || !active) return;
-      deadline = setTimeout(() => fail('Nguồn phim phản hồi quá chậm. Hãy thử lại hoặc chọn server khác.'), options.timeout || 20000);
+      if (root.document?.hidden) return;
+      deadline = setTimeout(() => fail('Nguồn phim phản hồi quá chậm. Hãy thử lại hoặc chọn server khác.'), options.timeout || 25000);
     }
     function play() {
       if (!active) return;
@@ -148,7 +149,7 @@
       }
     });
     listen('canplay', () => { clearDeadline(); emit(video.paused ? 'paused' : 'ready', awaitingGesture && video.paused ? 'Nhấn Phát để bắt đầu xem.' : undefined); });
-    listen('playing', () => { awaitingGesture = false; clearDeadline(); telemetry.record('ready'); emit('ready'); });
+    listen('playing', () => { awaitingGesture = false; networkRetries = 0; mediaRetries = 0; clearDeadline(); telemetry.record('ready'); emit('ready'); });
     listen('waiting', () => { if (!awaitingGesture) { telemetry.record('stall'); emit('loading', 'Đang tải video…'); armDeadline(); } });
     listen('stalled', () => { if (!video.paused && !awaitingGesture) { telemetry.record('stall'); emit('loading', 'Kết nối chậm, đang tải lại…'); armDeadline(); } });
     listen('ended', () => telemetry.record('end'));
@@ -169,12 +170,12 @@
       });
       hls.on(Hls.Events.ERROR, (_, data) => {
         if (!active || !data.fatal) return;
-        if (data.type === Hls.ErrorTypes.NETWORK_ERROR && networkRetries++ < 2) {
+        if (data.type === Hls.ErrorTypes.NETWORK_ERROR && networkRetries++ < 3) {
           emit('loading', 'Kết nối gián đoạn, đang thử lại…');
           clearTimeout(retryTimer);
-          retryTimer = setTimeout(() => { if (active) hls.startLoad(); }, 1000 * networkRetries);
+          retryTimer = setTimeout(() => { if (active) hls.startLoad(); }, Math.min(4000, 1000 * networkRetries));
           armDeadline();
-        } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRetries++ < 1) {
+        } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRetries++ < 2) {
           hls.recoverMediaError();
           armDeadline();
         } else fail('Nguồn phim gặp lỗi sau khi thử lại.');

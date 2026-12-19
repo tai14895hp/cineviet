@@ -727,37 +727,59 @@ class VodphimService {
   }
 
   async getCatalog({ format = 'all', category = '', country = '', year = '', sort = '', type = '', page = 1, limit = 24 } = {}) {
-    await this.syncCatalog().catch(() => {});
+    if (this.allMovies.length === 0) {
+      await this.syncCatalog().catch(() => {});
+    } else if (Date.now() - this.lastSyncTime >= this.syncInterval) {
+      this.syncCatalog().catch(() => {});
+    }
+
+    const active = value => value !== undefined && value !== null && String(value).trim() !== '' && String(value).trim().toLowerCase() !== 'all';
+    const normType = active(type) ? String(type).trim().toLowerCase() : '';
+    const normCat = active(category) ? String(category).trim().toLowerCase() : '';
+    const normCountry = active(country) ? String(country).trim().toLowerCase() : '';
+    const normYear = active(year) ? String(year).trim().toLowerCase() : '';
+    const normFormat = active(format) ? String(format).trim().toLowerCase() : '';
 
     let items = [...this.allMovies];
-    if (type === 'song-ngu' || format === 'song-ngu') {
+    if (normType === 'song-ngu' || normCat === 'song-ngu' || normFormat === 'song-ngu') {
       items = items.filter(m => m.has_song_ngu);
-    } else if (type === 'phim-bo') {
-      items = items.filter(m => m.type === 'series');
-    } else if (type === 'phim-le') {
-      items = items.filter(m => m.type === 'single');
-    } else if (type === 'hoat-hinh') {
-      items = items.filter(m => m.type === 'hoathinh');
-    } else if (type === 'chieu-rap' || type === 'phim-chieu-rap') {
-      items = items.filter(m => m.chieurap);
+    }
+    if (normType && normType !== 'song-ngu') {
+      if (normType === 'phim-bo') {
+        items = items.filter(m => m.type === 'series');
+      } else if (normType === 'phim-le') {
+        items = items.filter(m => m.type === 'single');
+      } else if (normType === 'hoat-hinh') {
+        items = items.filter(m => m.type === 'hoathinh');
+      } else if (normType === 'chieu-rap' || normType === 'phim-chieu-rap') {
+        items = items.filter(m => m.chieurap);
+      } else if (normType === 'tv-shows' || normType === 'tvshows') {
+        items = items.filter(m => m.type === 'tvshows');
+      }
     }
 
-    if (category) {
-      items = items.filter(m => Array.isArray(m.category) && m.category.some(c => c.slug === category));
+    if (normCat && normCat !== 'song-ngu') {
+      const targetCat = normalizeVietnamese(normCat).replace(/[^a-z0-9]/g, '');
+      items = items.filter(m => Array.isArray(m.category) && m.category.some(c => normalizeVietnamese(c.slug || c.name).replace(/[^a-z0-9]/g, '') === targetCat));
     }
-    if (country) {
-      items = items.filter(m => Array.isArray(m.country) && m.country.some(c => c.slug === country));
+    if (normCountry) {
+      const targetCountry = normalizeVietnamese(normCountry).replace(/[^a-z0-9]/g, '');
+      items = items.filter(m => Array.isArray(m.country) && m.country.some(c => normalizeVietnamese(c.slug || c.name).replace(/[^a-z0-9]/g, '') === targetCountry));
     }
-    if (year) {
-      items = items.filter(m => String(m.year) === String(year));
+    if (normYear) {
+      if (normYear === 'pre-2020') {
+        items = items.filter(m => Number(m.year) > 0 && Number(m.year) < 2020);
+      } else {
+        items = items.filter(m => String(m.year) === normYear);
+      }
     }
-    if (format && format !== 'all' && format !== 'song-ngu') {
-      items = items.filter(item => matchesFormat(item, format));
+    if (normFormat && normFormat !== 'song-ngu') {
+      items = items.filter(item => matchesFormat(item, normFormat));
     }
 
-    if (sort === 'year') {
+    if (sort === 'year' || sort === 'released') {
       items.sort((a, b) => (Number(b.year) || 0) - (Number(a.year) || 0));
-    } else if (sort === 'views') {
+    } else if (sort === 'views' || sort === 'view') {
       items.sort((a, b) => (Number(b.view) || 0) - (Number(a.view) || 0));
     }
 

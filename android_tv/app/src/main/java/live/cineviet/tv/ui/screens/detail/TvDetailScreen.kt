@@ -42,6 +42,7 @@ import live.cineviet.tv.data.models.EpisodeServer
 import live.cineviet.tv.data.models.MovieDetailData
 import live.cineviet.tv.data.models.TmdbCast
 import live.cineviet.tv.data.models.TmdbDirector
+import live.cineviet.tv.data.models.selectTvPlayableServers
 import live.cineviet.tv.data.repository.MovieRepository
 import live.cineviet.tv.ui.components.TvLoadingSpinner
 import live.cineviet.tv.ui.theme.*
@@ -150,16 +151,9 @@ fun TvDetailScreen(
     val movie = detailData!!.movie
     val history = detailData?.watchedHistory
 
-    // FILTER ONLY KKPHIM SOURCES (Direct HLS - No NguonC, No ViCDN Song Ngu)
+    // Prefer direct HLS servers (KKPhim first, ViCDN HLS fallback, avoid silent failure)
     val rawEpisodes = detailData!!.episodes
-    val kkphimServers = rawEpisodes.filter { srv ->
-        val name = srv.serverName.lowercase()
-        !name.contains("nc") && !name.contains("nguonc") && !name.contains("song ngữ") && !name.contains("vicdn")
-    }.ifEmpty {
-        rawEpisodes.filter { srv -> srv.serverData.any { !it.linkM3u8.isNullOrBlank() } }
-    }.ifEmpty {
-        rawEpisodes
-    }
+    val kkphimServers = selectTvPlayableServers(rawEpisodes)
 
     val activeServer = kkphimServers.getOrNull(selectedServerIndex) ?: kkphimServers.firstOrNull()
     // Map selected KKPhim server back to the raw index for playback

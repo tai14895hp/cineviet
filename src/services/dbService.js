@@ -33,16 +33,36 @@ function formatEpBadge(epName) {
   return str.startsWith('Tập') ? str : `Tập ${str}`;
 }
 
+const READ_ONLY_METHODS = new Set([
+  'findUserByEmail', 'findUserById',
+  'getWatchlist', 'isInWatchlist', 'getHistory',
+  'getComments', 'getMovieReactions', 'getMovieRatings',
+  'getAllUsers', 'getUserActivity', 'getAllComments', 'getReports', 'getAdminStats',
+  'getSettings', 'getRawDatabase', 'getMovieViews', 'getPopunderStats', 'getAffSeedStats'
+]);
+
 class DbService {
   constructor() {
     this.dbPath = config.DB_PATH;
     this.store = config.DATABASE_URL ? new (require('./postgresStore').PostgresStore)(config.DATABASE_URL) : null;
     this.cache = null;
+    this.cacheMtimeMs = 0;
+    this.cacheSize = -1;
+    this.cacheCheckedAt = 0;
+    this._inWriteLock = 0;
+    this._readInFlight = null;
     this.operationQueue = Promise.resolve();
-    // Serialize complete read-modify-write operations, not just file writes.
+    // Serialize complete read-modify-write operations, while allowing pure reads to use the validated in-memory cache without lockfile contention.
     for (const name of Object.getOwnPropertyNames(DbService.prototype)) {
       if (['constructor', 'read', 'write', 'close'].includes(name)) continue;
       const operation = this[name].bind(this);
+      if (READ_ONLY_METHODS.has(name)) {
+        this[name] = (...args) => {
+          if (this.store) return operation(...args);
+          return operation(...args);
+        };
+        continue;
+      }
       this[name] = (...args) => {
         const result = this.operationQueue.then(async () => {
           if (this.store) return this.store.transaction(() => operation(...args));
@@ -51,8 +71,12 @@ class DbService {
             realpath: false, stale: 30000, update: 10000,
             retries: { retries: 100, minTimeout: 10, maxTimeout: 100, factor: 1.2, randomize: true }
           });
+          this._inWriteLock++;
           try { return await operation(...args); }
-          finally { await release(); }
+          finally {
+            this._inWriteLock--;
+            await release();
+          }
         });
         this.operationQueue = result.catch(() => {});
         return result;
@@ -62,10 +86,67 @@ class DbService {
 
   async read() {
     if (this.store) return validateDatabase(await this.store.read());
+    if (this._inWriteLock === 0) {
+      const now = Date.now();
+      const statTtlMs = config.IS_PRODUCTION ? 500 : 0;
+      if (this.cache && statTtlMs > 0 && (now - this.cacheCheckedAt) < statTtlMs) {
+        return this.cache;
+      }
+      if (this.cache) {
+        try {
+          const st = await fs.stat(this.dbPath);
+          if (st.mtimeMs === this.cacheMtimeMs && st.size === this.cacheSize) {
+            this.cacheCheckedAt = now;
+            return this.cache;
+          }
+        } catch (_) {
+          this.cache = null;
+        }
+      }
+      if (this._readInFlight) return this._readInFlight;
+      this._readInFlight = (async () => {
+        try {
+          const [data, st] = await Promise.all([
+            fs.readFile(this.dbPath, 'utf8'),
+            fs.stat(this.dbPath).catch(() => null)
+          ]);
+          if (data && data.trim()) {
+            const parsed = validateDatabase(JSON.parse(data));
+            this.cache = parsed;
+            if (st) {
+              this.cacheMtimeMs = st.mtimeMs;
+              this.cacheSize = st.size;
+            }
+            this.cacheCheckedAt = Date.now();
+            return this.cache;
+          }
+          throw new Error('Database file is empty');
+        } catch (err) {
+          if (err.code === 'ENOENT') {
+            if (config.IS_PRODUCTION) throw new Error('Production database must be provisioned before startup');
+            const initial = { users: [], watchlist: [], history: [], comments: [] };
+            await this.write(initial);
+            return initial;
+          }
+          throw err;
+        } finally {
+          this._readInFlight = null;
+        }
+      })();
+      return this._readInFlight;
+    }
     try {
-      const data = await fs.readFile(this.dbPath, 'utf8');
+      const [data, st] = await Promise.all([
+        fs.readFile(this.dbPath, 'utf8'),
+        fs.stat(this.dbPath).catch(() => null)
+      ]);
       if (data && data.trim()) {
         this.cache = validateDatabase(JSON.parse(data));
+        if (st) {
+          this.cacheMtimeMs = st.mtimeMs;
+          this.cacheSize = st.size;
+        }
+        this.cacheCheckedAt = Date.now();
         return this.cache;
       }
       throw new Error('Database file is empty');
@@ -87,6 +168,12 @@ class DbService {
       await fs.writeFile(tmpPath, JSON.stringify(data, null, 2), { encoding: 'utf8', mode: 0o600, flag: 'wx' });
       await atomicReplace(tmpPath, this.dbPath);
       this.cache = data;
+      const st = await fs.stat(this.dbPath).catch(() => null);
+      if (st) {
+        this.cacheMtimeMs = st.mtimeMs;
+        this.cacheSize = st.size;
+      }
+      this.cacheCheckedAt = Date.now();
     } finally {
       await fs.unlink(tmpPath).catch(() => {});
     }
