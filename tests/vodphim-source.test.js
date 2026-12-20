@@ -438,3 +438,58 @@ test('VodPhim and kkphimService handle Song Ngu with "all" filters, category/for
   const byKeyword = await kk.quickSearch('Song Ngữ');
   assert.equal(byKeyword.length, 2);
 });
+
+test('kkphimService attaches KKPhim HLS servers to vp- and nc- detail pages', async () => {
+  const kk = loadIsolatedKkphim({
+    vicdnStub: {
+      hasBilingualMatch: () => false,
+      getBilingualServer: async () => null,
+      getMovieDetail: async () => null,
+      searchViCdn: async () => [],
+      getCatalog: async () => ({ items: [] })
+    },
+    nguoncStub: {
+      getMovieDetail: async slug => slug === 'nc-test-film' ? {
+        movie: { slug: 'test-film', name: 'Phim Thử Nghiệm', origin_name: 'Test Film', type: 'single', year: 2026 },
+        episodes: [{ server_name: 'NC (Vietsub)', server_data: [{ name: 'Full', slug: 'full', link_embed: 'https://nguonc.example/e/1', link_m3u8: '' }] }]
+      } : null,
+      getNguoncServers: async () => []
+    },
+    vodphimStub: {
+      hasBilingualMatch: () => false,
+      getVodphimServers: async () => [],
+      searchVodphim: async () => [],
+      getCatalog: async () => ({ items: [] }),
+      getMovieDetail: async slug => slug === 'vp-test-film' ? {
+        movie: { slug: 'vp-test-film', original_slug: 'test-film', name: 'Phim Thử Nghiệm', origin_name: 'Test Film', type: 'single', year: 2026, has_song_ngu: true },
+        episodes: [{ server_name: 'Song Ngữ (Multi-Sub)', is_song_ngu: true, server_data: [{ name: 'Full', slug: 'full', link_embed: 'https://playembed.vip/player/1/sub', link_m3u8: '' }] }]
+      } : null
+    }
+  });
+
+  kk.fetchJson = async endpoint => {
+    if (endpoint.startsWith('/v1/api/tim-kiem')) {
+      return {
+        status: true,
+        data: { items: [{ slug: 'test-film', name: 'Phim Thử Nghiệm', origin_name: 'Test Film', type: 'single', year: 2026 }] }
+      };
+    }
+    if (endpoint === '/phim/test-film') {
+      return {
+        status: true,
+        episodes: [{ server_name: '#Hà Nội (Vietsub)', server_data: [{ name: 'Full', slug: 'full', link_embed: 'https://kk.example/embed', link_m3u8: 'https://kk.example/index.m3u8' }] }]
+      };
+    }
+    throw new Error('Unexpected endpoint: ' + endpoint);
+  };
+
+  const vpDetail = await kk.getMovieDetail('vp-test-film');
+  assert.equal(vpDetail.episodes.length, 2);
+  assert.equal(vpDetail.episodes[1].server_name, '#Hà Nội (Vietsub)');
+  assert.equal(vpDetail.episodes[1].server_data[0].link_m3u8, 'https://kk.example/index.m3u8');
+
+  const ncDetail = await kk.getMovieDetail('nc-test-film');
+  assert.equal(ncDetail.episodes.length, 2);
+  assert.equal(ncDetail.episodes[1].server_name, '#Hà Nội (Vietsub)');
+  assert.equal(ncDetail.episodes[1].server_data[0].link_m3u8, 'https://kk.example/index.m3u8');
+});

@@ -589,6 +589,7 @@ fun TvDetailScreen(
                         }
 
                         // Episodes Header
+                        val isHlsServer = activeServer.serverData.any { it.resolveHlsUrl().isNotBlank() }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -600,7 +601,7 @@ fun TvDetailScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "(${activeServer.serverData.size} tập · Chuẩn rạp HLS)",
+                                text = "(${activeServer.serverData.size} tập · ${if (isHlsServer) "Chuẩn rạp HLS" else "Trình phát Web"})",
                                 color = TvOnSurfaceVariant,
                                 fontSize = 13.sp
                             )

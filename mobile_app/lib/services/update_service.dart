@@ -12,8 +12,8 @@ import 'api_service.dart';
 import 'app_config.dart';
 
 class UpdateService {
-  static String _version = '1.0.16';
-  static int _buildNumber = 17;
+  static String _version = '1.0.17';
+  static int _buildNumber = 18;
   static bool _versionInitialized = false;
 
   static String get currentVersion => _version;

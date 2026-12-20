@@ -1,10 +1,20 @@
 package live.cineviet.tv.ui.screens.player
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.graphics.Color as AndroidColor
+import android.net.Uri
+import android.os.Message
 import android.view.KeyEvent
 import android.view.WindowManager
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import androidx.annotation.OptIn
 import androidx.compose.animation.*
@@ -82,6 +92,10 @@ fun TvPlayerScreen(
     var currentEpisode by remember { mutableStateOf<EpisodeItem?>(null) }
     var isLoadingMovie by remember { mutableStateOf(true) }
     var playbackError by remember { mutableStateOf<String?>(null) }
+    var embedUrl by remember { mutableStateOf<String?>(null) }
+    var embedInitialSeekSec by remember { mutableStateOf(0L) }
+    var isWebInteractive by remember { mutableStateOf(false) }
+    var activeWebView by remember { mutableStateOf<WebView?>(null) }
 
     // Resume playback state
     var pendingSeekMs by remember { mutableStateOf(startPositionMs) }
@@ -110,6 +124,7 @@ fun TvPlayerScreen(
     val playerFocusRequester = remember { FocusRequester() }
     val playFocusRequester = remember { FocusRequester() }
     val epsFocusRequester = remember { FocusRequester() }
+    val webFocusRequester = remember { FocusRequester() }
     val drawerFocusRequester = remember { FocusRequester() }
 
     // Native Media3 ExoPlayer instance
@@ -139,8 +154,26 @@ fun TvPlayerScreen(
                 }
 
                 override fun onPlayerError(error: PlaybackException) {
-                    isBuffering = false
-                    playbackError = "Không phát được nguồn video này (${error.errorCodeName}). Vui lòng chọn tập hoặc server khác."
+                    val fallbackEmbed = currentEpisode?.resolveWebEmbedUrl()?.takeIf { it.isNotBlank() }
+                        ?: detailData?.episodes?.asSequence()
+                            ?.flatMap { it.serverData.asSequence() }
+                            ?.firstOrNull {
+                                it.slug == currentEpisode?.slug && it.resolveWebEmbedUrl().isNotBlank()
+                            }
+                            ?.resolveWebEmbedUrl()
+                    if (!fallbackEmbed.isNullOrBlank() && embedUrl == null) {
+                        val resumeSec = (this@apply.currentPosition.coerceAtLeast(0L) / 1000L)
+                            .coerceAtLeast(pendingSeekMs / 1000L)
+                        this@apply.stop()
+                        embedInitialSeekSec = resumeSec
+                        isWebInteractive = false
+                        playbackError = null
+                        isBuffering = true
+                        embedUrl = fallbackEmbed
+                    } else {
+                        isBuffering = false
+                        playbackError = "Không phát được nguồn video này (${error.errorCodeName}). Vui lòng chọn tập hoặc server khác."
+                    }
                 }
             })
         }
@@ -148,8 +181,8 @@ fun TvPlayerScreen(
 
     DisposableEffect(exoPlayer) {
         onDispose {
-            val curr = exoPlayer.currentPosition / 1000L
-            val rawDur = exoPlayer.duration.coerceAtLeast(0L) / 1000L
+            val curr = if (embedUrl != null) currentPosition / 1000L else exoPlayer.currentPosition / 1000L
+            val rawDur = if (embedUrl != null) (duration / 1000L) else (exoPlayer.duration.coerceAtLeast(0L) / 1000L)
             val dur = if (rawDur > 0) rawDur else (duration / 1000L)
             val ep = currentEpisode
             val detail = detailData
@@ -170,6 +203,14 @@ fun TvPlayerScreen(
                     )
                 }
             }
+            activeWebView?.let { webView ->
+                runCatching {
+                    webView.stopLoading()
+                    webView.loadUrl("about:blank")
+                    webView.destroy()
+                }
+            }
+            activeWebView = null
             exoPlayer.release()
         }
     }
@@ -213,21 +254,49 @@ fun TvPlayerScreen(
         }
     }
 
-    // Function to play episode directly with HLS (KKPhim / ViCDN)
+    fun toggleActivePlayback() {
+        val webView = activeWebView
+        if (embedUrl != null && webView != null) {
+            webView.evaluateJavascript("window.__cinevietToggle && window.__cinevietToggle();", null)
+        } else {
+            if (isPlaying) exoPlayer.pause() else exoPlayer.play()
+        }
+    }
+
+    fun seekActiveByDelta(deltaSec: Long) {
+        val webView = activeWebView
+        if (embedUrl != null && webView != null) {
+            webView.evaluateJavascript("window.__cinevietSeek && window.__cinevietSeek($deltaSec);", null)
+            if (duration > 0L) {
+                currentPosition = (currentPosition + deltaSec * 1000L).coerceIn(0L, duration)
+            }
+        } else {
+            val target = (currentPosition + deltaSec * 1000L).coerceIn(0L, duration)
+            exoPlayer.seekTo(target)
+        }
+    }
+
+    // Function to play episode directly with HLS (KKPhim / ViCDN) or WebView embed fallback
     fun playEpisode(ep: EpisodeItem, initialSeekMs: Long = 0L) {
         playbackError = null
+        isWebInteractive = false
         currentEpisode = ep
         if (initialSeekMs > 0L) {
             pendingSeekMs = initialSeekMs
         }
+        var targetEpisode = ep
         var streamUrl = ep.resolveHlsUrl()
-        if (streamUrl.isBlank()) {
+        val preferSelectedEmbedOnly = activeServer?.let { srv ->
+            srv.serverData.none { it.resolveHlsUrl().isNotBlank() } && srv.serverData.any { it.resolveWebEmbedUrl().isNotBlank() }
+        } == true
+
+        if (streamUrl.isBlank() && !preferSelectedEmbedOnly) {
             val allServers = detailData?.episodes ?: emptyList()
             for (srv in allServers) {
                 val match = srv.serverData.find { it.slug == ep.slug && it.resolveHlsUrl().isNotBlank() }
-                    ?: srv.serverData.firstOrNull { it.resolveHlsUrl().isNotBlank() }
                 if (match != null) {
                     activeServer = srv
+                    targetEpisode = match
                     currentEpisode = match
                     streamUrl = match.resolveHlsUrl()
                     break
@@ -236,6 +305,8 @@ fun TvPlayerScreen(
         }
 
         if (streamUrl.isNotBlank()) {
+            embedUrl = null
+            embedInitialSeekSec = 0L
             isBuffering = true
             val mediaItem = MediaItem.fromUri(streamUrl)
             if (initialSeekMs > 0L) {
@@ -246,8 +317,37 @@ fun TvPlayerScreen(
             exoPlayer.prepare()
             exoPlayer.play()
         } else {
-            isBuffering = false
-            playbackError = "Tập phim này chỉ có trình phát nhúng web, chưa có luồng HLS tương thích trên TV."
+            var webFallbackUrl = targetEpisode.resolveWebEmbedUrl()
+            if (webFallbackUrl.isBlank()) {
+                val allServers = detailData?.episodes ?: emptyList()
+                for (srv in allServers) {
+                    val match = srv.serverData.find { it.slug == ep.slug && it.resolveWebEmbedUrl().isNotBlank() }
+                        ?: srv.serverData.firstOrNull { it.resolveWebEmbedUrl().isNotBlank() }
+                    if (match != null) {
+                        activeServer = srv
+                        targetEpisode = match
+                        currentEpisode = match
+                        webFallbackUrl = match.resolveWebEmbedUrl()
+                        break
+                    }
+                }
+            }
+
+            if (webFallbackUrl.isNotBlank()) {
+                exoPlayer.stop()
+                exoPlayer.clearMediaItems()
+                embedInitialSeekSec = (initialSeekMs / 1000L).coerceAtLeast(0L)
+                currentPosition = initialSeekMs.coerceAtLeast(0L)
+                duration = 0L
+                bufferedPosition = 0L
+                isPlaying = true
+                isBuffering = true
+                embedUrl = webFallbackUrl
+            } else {
+                embedUrl = null
+                isBuffering = false
+                playbackError = "Tập phim này chưa có luồng phát tương thích trên TV."
+            }
         }
     }
 
@@ -262,7 +362,7 @@ fun TvPlayerScreen(
 
             val rawEpisodes = data.episodes
             val requestedServer = rawEpisodes.getOrNull(serverIndex)
-            val targetServer = if (requestedServer != null && requestedServer.serverData.any { it.resolveHlsUrl().isNotBlank() }) {
+            val targetServer = if (requestedServer != null && requestedServer.serverData.any { it.resolveHlsUrl().isNotBlank() || it.resolveWebEmbedUrl().isNotBlank() }) {
                 requestedServer
             } else {
                 selectTvPlayableServers(rawEpisodes).firstOrNull() ?: requestedServer ?: rawEpisodes.firstOrNull()
@@ -304,9 +404,9 @@ fun TvPlayerScreen(
     }
 
     // Periodic time tracker & clock update (every 500ms)
-    LaunchedEffect(exoPlayer) {
+    LaunchedEffect(exoPlayer, embedUrl) {
         while (true) {
-            if (exoPlayer.isPlaying) {
+            if (embedUrl == null && exoPlayer.isPlaying) {
                 currentPosition = exoPlayer.currentPosition.coerceAtLeast(0L)
                 duration = exoPlayer.duration.coerceAtLeast(0L)
                 bufferedPosition = exoPlayer.bufferedPosition.coerceAtLeast(0L)
@@ -325,18 +425,21 @@ fun TvPlayerScreen(
     }
 
     // Auto-hide controls after 4 seconds of inactivity if drawer is not open
-    LaunchedEffect(showControls, isPlaying, showEpisodeDrawer) {
-        if (showControls && !showEpisodeDrawer && !isSeekingContinuous) {
+    LaunchedEffect(showControls, isPlaying, showEpisodeDrawer, isWebInteractive) {
+        if (showControls && !showEpisodeDrawer && !isSeekingContinuous && !isWebInteractive) {
             delay(4000)
             showControls = false
         }
     }
 
     // Handle TV remote focus transitions
-    LaunchedEffect(showControls, showEpisodeDrawer) {
+    LaunchedEffect(showControls, showEpisodeDrawer, isWebInteractive) {
         if (showEpisodeDrawer) {
             delay(150)
             try { drawerFocusRequester.requestFocus() } catch (_: Exception) {}
+        } else if (isWebInteractive) {
+            delay(100)
+            activeWebView?.requestFocus()
         } else if (showControls) {
             delay(100)
             try { playFocusRequester.requestFocus() } catch (_: Exception) {}
@@ -371,6 +474,18 @@ fun TvPlayerScreen(
             .focusable()
             .onKeyEvent { keyEvent ->
                 if (keyEvent.type == KeyEventType.KeyDown) {
+                    if (isWebInteractive) {
+                        if (keyEvent.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_BACK ||
+                            keyEvent.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_ESCAPE
+                        ) {
+                            isWebInteractive = false
+                            showControls = true
+                            try { playerFocusRequester.requestFocus() } catch (_: Exception) {}
+                            return@onKeyEvent true
+                        }
+                        return@onKeyEvent false
+                    }
+
                     when (keyEvent.nativeKeyEvent.keyCode) {
                         KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> {
                             if (showEpisodeDrawer) {
@@ -396,7 +511,13 @@ fun TvPlayerScreen(
                             }
                         }
 
-                        KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
+                        KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
+                            showControls = true
+                            toggleActivePlayback()
+                            return@onKeyEvent true
+                        }
+
+                        KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
                             if (!showControls && !showEpisodeDrawer) {
                                 showControls = true
                                 return@onKeyEvent true
@@ -435,8 +556,7 @@ fun TvPlayerScreen(
                     }
                 } else if (keyEvent.type == KeyEventType.KeyUp) {
                     if (isSeekingContinuous && continuousSeekDelta != 0L) {
-                        val target = (currentPosition + continuousSeekDelta * 1000L).coerceIn(0L, duration)
-                        exoPlayer.seekTo(target)
+                        seekActiveByDelta(continuousSeekDelta)
                         isSeekingContinuous = false
                         continuousSeekDelta = 0L
                         return@onKeyEvent true
@@ -445,26 +565,56 @@ fun TvPlayerScreen(
                 false
             }
     ) {
-        // 1. NATIVE EXOPLAYER VIDEO CANVAS
-        AndroidView(
-            factory = { ctx ->
-                PlayerView(ctx).apply {
-                    player = exoPlayer
-                    useController = false
-                    keepScreenOn = keepScreenAwake
-                    layoutParams = FrameLayout.LayoutParams(
-                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                        android.view.ViewGroup.LayoutParams.MATCH_PARENT
-                    )
-                }
-            },
-            update = { playerView ->
-                if (playerView.keepScreenOn != keepScreenAwake) {
-                    playerView.keepScreenOn = keepScreenAwake
-                }
-            },
-            modifier = Modifier.fillMaxSize()
-        )
+        // 1. NATIVE EXOPLAYER VIDEO CANVAS OR WEB EMBED FALLBACK
+        val currentEmbedUrl = embedUrl
+        if (currentEmbedUrl != null) {
+            TvEmbedWebPlayer(
+                embedUrl = currentEmbedUrl,
+                initialSeekSec = embedInitialSeekSec,
+                isInteractive = isWebInteractive,
+                keepScreenAwake = keepScreenAwake,
+                onWebViewReady = { webView -> activeWebView = webView },
+                onLoadingChanged = { loading -> isBuffering = loading },
+                onPlaybackState = { posMs, durMs, playing ->
+                    if (posMs >= 0L) currentPosition = posMs
+                    if (durMs > 0L) {
+                        duration = durMs
+                        isBuffering = false
+                    }
+                    isPlaying = playing
+                },
+                onPageFailed = { msg ->
+                    isBuffering = false
+                    playbackError = msg
+                },
+                onDisposeWebView = { webView ->
+                    if (activeWebView === webView) {
+                        activeWebView = null
+                    }
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            AndroidView(
+                factory = { ctx ->
+                    PlayerView(ctx).apply {
+                        player = exoPlayer
+                        useController = false
+                        keepScreenOn = keepScreenAwake
+                        layoutParams = FrameLayout.LayoutParams(
+                            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                            android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                        )
+                    }
+                },
+                update = { playerView ->
+                    if (playerView.keepScreenOn != keepScreenAwake) {
+                        playerView.keepScreenOn = keepScreenAwake
+                    }
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
 
         // Buffering Spinner with CineViet Red Theme
         if (isBuffering && playbackError == null) {
@@ -481,7 +631,7 @@ fun TvPlayerScreen(
                     TvLoadingSpinner(color = CineVietRed)
                     Spacer(modifier = Modifier.height(14.dp))
                     Text(
-                        text = "Đang tải luồng phát chuẩn rạp...",
+                        text = if (embedUrl != null) "Đang tải trình phát Web..." else "Đang tải luồng phát chuẩn rạp...",
                         color = Color.White,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Medium
@@ -602,9 +752,28 @@ fun TvPlayerScreen(
             }
         }
 
+        // Interactive Web Mode Banner (press BACK to return control to TV remote HUD)
+        if (embedUrl != null && isWebInteractive && !showEpisodeDrawer) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 20.dp)
+                    .background(TvSurfaceContainerHighest.copy(alpha = 0.92f), RoundedCornerShape(20.dp))
+                    .border(1.dp, CineVietRedLight.copy(alpha = 0.7f), RoundedCornerShape(20.dp))
+                    .padding(horizontal = 20.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    text = "Đang điều khiển trình phát Web • Nhấn BACK để quay lại điều khiển TV",
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+
         // 2. NOCTURNE CINEMA TV PLAYER HUD OVERLAY (Unified CineViet Red Theme)
         AnimatedVisibility(
-            visible = showControls,
+            visible = showControls && !isWebInteractive,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.fillMaxSize()
@@ -883,7 +1052,9 @@ fun TvPlayerScreen(
                                                 return@onKeyEvent true
                                             }
                                             KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
-                                                if (currentEpisodes.size > 1) {
+                                                if (embedUrl != null) {
+                                                    try { webFocusRequester.requestFocus() } catch (_: Exception) {}
+                                                } else if (currentEpisodes.size > 1) {
                                                     try { epsFocusRequester.requestFocus() } catch (_: Exception) {}
                                                 } else {
                                                     isSeekingContinuous = true
@@ -908,8 +1079,7 @@ fun TvPlayerScreen(
                                             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND,
                                             KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
                                                 if (isSeekingContinuous && continuousSeekDelta != 0L) {
-                                                    val target = (currentPosition + continuousSeekDelta * 1000L).coerceIn(0L, duration)
-                                                    exoPlayer.seekTo(target)
+                                                    seekActiveByDelta(continuousSeekDelta)
                                                     isSeekingContinuous = false
                                                     continuousSeekDelta = 0L
                                                     return@onKeyEvent true
@@ -920,7 +1090,7 @@ fun TvPlayerScreen(
                                     false
                                 }
                                 .clickable(interactionSource = playSource, indication = null) {
-                                    if (isPlaying) exoPlayer.pause() else exoPlayer.play()
+                                    toggleActivePlayback()
                                 },
                             contentAlignment = Alignment.Center
                         ) {
@@ -942,65 +1112,141 @@ fun TvPlayerScreen(
                             }
                         }
 
-                        // Right: Episode list toggle button (Only when series / multiple episodes)
-                        if (currentEpisodes.size > 1) {
-                            val epsSource = remember { MutableInteractionSource() }
-                            val isEpsFocused by epsSource.collectIsFocusedAsState()
+                        // Middle/Right buttons row
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (embedUrl != null) {
+                                val webSource = remember { MutableInteractionSource() }
+                                val isWebFocused by webSource.collectIsFocusedAsState()
 
-                            Box(
-                                modifier = Modifier
-                                    .focusRequester(epsFocusRequester)
-                                    .height(48.dp)
-                                    .clip(RoundedCornerShape(24.dp))
-                                    .background(
-                                        when {
-                                            isEpsFocused -> CineVietRed
-                                            showEpisodeDrawer -> TvSurfaceHighest
-                                            else -> TvSurfaceHigh.copy(alpha = 0.7f)
+                                Box(
+                                    modifier = Modifier
+                                        .focusRequester(webFocusRequester)
+                                        .height(48.dp)
+                                        .clip(RoundedCornerShape(24.dp))
+                                        .background(if (isWebFocused) CineVietRed else TvSurfaceHigh.copy(alpha = 0.7f))
+                                        .border(
+                                            width = if (isWebFocused) 2.dp else 1.dp,
+                                            color = if (isWebFocused) Color.White else Color.White.copy(alpha = 0.15f),
+                                            shape = RoundedCornerShape(24.dp)
+                                        )
+                                        .padding(horizontal = 18.dp)
+                                        .focusable(interactionSource = webSource)
+                                        .onKeyEvent { event ->
+                                            if (event.type == KeyEventType.KeyDown) {
+                                                when (event.nativeKeyEvent.keyCode) {
+                                                    KeyEvent.KEYCODE_DPAD_LEFT -> {
+                                                        try { playFocusRequester.requestFocus() } catch (_: Exception) {}
+                                                        true
+                                                    }
+                                                    KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                                                        if (currentEpisodes.size > 1) {
+                                                            try { epsFocusRequester.requestFocus() } catch (_: Exception) {}
+                                                            true
+                                                        } else false
+                                                    }
+                                                    KeyEvent.KEYCODE_DPAD_DOWN -> {
+                                                        if (currentEpisodes.size > 1) {
+                                                            showEpisodeDrawer = true
+                                                            true
+                                                        } else false
+                                                    }
+                                                    KeyEvent.KEYCODE_DPAD_UP -> {
+                                                        showControls = false
+                                                        try { playerFocusRequester.requestFocus() } catch (_: Exception) {}
+                                                        true
+                                                    }
+                                                    else -> false
+                                                }
+                                            } else false
                                         }
-                                    )
-                                    .border(
-                                        width = if (isEpsFocused || showEpisodeDrawer) 2.dp else 1.dp,
-                                        color = if (isEpsFocused || showEpisodeDrawer) CineVietRedLight else Color.White.copy(alpha = 0.15f),
-                                        shape = RoundedCornerShape(24.dp)
-                                    )
-                                    .padding(horizontal = 18.dp)
-                                    .focusable(interactionSource = epsSource)
-                                    .onKeyEvent { event ->
-                                        if (event.type == KeyEventType.KeyDown) {
-                                            when (event.nativeKeyEvent.keyCode) {
-                                                KeyEvent.KEYCODE_DPAD_LEFT -> {
-                                                    try { playFocusRequester.requestFocus() } catch (_: Exception) {}
-                                                    true
-                                                }
-                                                KeyEvent.KEYCODE_DPAD_UP -> {
-                                                    showControls = false
-                                                    try { playerFocusRequester.requestFocus() } catch (_: Exception) {}
-                                                    true
-                                                }
-                                                else -> false
-                                            }
-                                        } else false
+                                        .clickable(interactionSource = webSource, indication = null) {
+                                            showControls = false
+                                            isWebInteractive = true
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            imageVector = Icons.Default.OpenInBrowser,
+                                            contentDescription = "Điều khiển Web",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(19.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = "Điều Khiển Web",
+                                            color = Color.White,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
                                     }
-                                    .clickable(interactionSource = epsSource, indication = null) {
-                                        showEpisodeDrawer = !showEpisodeDrawer
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Default.ViewAgenda,
-                                        contentDescription = "Danh sách tập",
-                                        tint = if (showEpisodeDrawer) CineVietRedLight else Color.White,
-                                        modifier = Modifier.size(19.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = "Danh Sách Tập (Nhấn ↓)",
-                                        color = if (showEpisodeDrawer) CineVietRedLight else Color.White,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
+                                }
+                            }
+
+                            // Right: Episode list toggle button (Only when series / multiple episodes)
+                            if (currentEpisodes.size > 1) {
+                                val epsSource = remember { MutableInteractionSource() }
+                                val isEpsFocused by epsSource.collectIsFocusedAsState()
+
+                                Box(
+                                    modifier = Modifier
+                                        .focusRequester(epsFocusRequester)
+                                        .height(48.dp)
+                                        .clip(RoundedCornerShape(24.dp))
+                                        .background(
+                                            when {
+                                                isEpsFocused -> CineVietRed
+                                                showEpisodeDrawer -> TvSurfaceHighest
+                                                else -> TvSurfaceHigh.copy(alpha = 0.7f)
+                                            }
+                                        )
+                                        .border(
+                                            width = if (isEpsFocused || showEpisodeDrawer) 2.dp else 1.dp,
+                                            color = if (isEpsFocused || showEpisodeDrawer) CineVietRedLight else Color.White.copy(alpha = 0.15f),
+                                            shape = RoundedCornerShape(24.dp)
+                                        )
+                                        .padding(horizontal = 18.dp)
+                                        .focusable(interactionSource = epsSource)
+                                        .onKeyEvent { event ->
+                                            if (event.type == KeyEventType.KeyDown) {
+                                                when (event.nativeKeyEvent.keyCode) {
+                                                    KeyEvent.KEYCODE_DPAD_LEFT -> {
+                                                        val target = if (embedUrl != null) webFocusRequester else playFocusRequester
+                                                        try { target.requestFocus() } catch (_: Exception) {}
+                                                        true
+                                                    }
+                                                    KeyEvent.KEYCODE_DPAD_UP -> {
+                                                        showControls = false
+                                                        try { playerFocusRequester.requestFocus() } catch (_: Exception) {}
+                                                        true
+                                                    }
+                                                    else -> false
+                                                }
+                                            } else false
+                                        }
+                                        .clickable(interactionSource = epsSource, indication = null) {
+                                            showEpisodeDrawer = !showEpisodeDrawer
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            imageVector = Icons.Default.ViewAgenda,
+                                            contentDescription = "Danh sách tập",
+                                            tint = if (showEpisodeDrawer) CineVietRedLight else Color.White,
+                                            modifier = Modifier.size(19.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = "Danh Sách Tập (Nhấn ↓)",
+                                            color = if (showEpisodeDrawer) CineVietRedLight else Color.White,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1116,8 +1362,9 @@ fun TvPlayerScreen(
 
                     Spacer(modifier = Modifier.height(16.dp))
 
+                    val drawerServerLabel = (activeServer?.serverName ?: "KKPHIM").uppercase(Locale.getDefault())
                     Text(
-                        text = "TỔNG CỘNG: ${currentEpisodes.size} TẬP · NGUỒN KKPHIM",
+                        text = "TỔNG CỘNG: ${currentEpisodes.size} TẬP · $drawerServerLabel",
                         color = CineVietRedLight,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
@@ -1255,4 +1502,245 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
+}
+
+private val TRUSTED_EMBED_HOST_SUFFIXES = listOf(
+    "cineviet.live",
+    "phimapi.com",
+    "kkphim.com",
+    "kkphimplayer",
+    "nguonc.com",
+    "streamc.xyz",
+    "vodphim",
+    "playembed",
+    "opstream",
+    "hydrax",
+    "vimeo.com",
+    "dailymotion.com",
+    "youtube.com",
+    "youtube-nocookie.com"
+)
+
+private fun isTrustedEmbedHost(host: String): Boolean {
+    val clean = host.lowercase(Locale.US)
+    return TRUSTED_EMBED_HOST_SUFFIXES.any { suffix ->
+        if (suffix.contains('.')) {
+            clean == suffix || clean.endsWith(".$suffix")
+        } else {
+            clean.contains(suffix)
+        }
+    }
+}
+
+private fun isAllowedEmbedNavigation(uri: Uri?, initialHost: String): Boolean {
+    if (uri == null) return false
+    val scheme = uri.scheme?.lowercase(Locale.US) ?: return false
+    if (scheme == "about" || scheme == "blob" || scheme == "data") return true
+    if (scheme != "http" && scheme != "https") return false
+    val host = uri.host?.lowercase(Locale.US) ?: return false
+    if (initialHost.isNotBlank() && (host == initialHost || host.endsWith(".$initialHost") || initialHost.endsWith(".$host"))) {
+        return true
+    }
+    return isTrustedEmbedHost(host)
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun TvEmbedWebPlayer(
+    embedUrl: String,
+    initialSeekSec: Long,
+    isInteractive: Boolean,
+    keepScreenAwake: Boolean,
+    onWebViewReady: (WebView) -> Unit,
+    onLoadingChanged: (Boolean) -> Unit,
+    onPlaybackState: (Long, Long, Boolean) -> Unit,
+    onPageFailed: (String) -> Unit,
+    onDisposeWebView: (WebView) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val initialHost = remember(embedUrl) {
+        runCatching { Uri.parse(embedUrl).host?.lowercase(Locale.US) ?: "" }.getOrDefault("")
+    }
+    var loadedUrl by remember { mutableStateOf("") }
+    var lastInteractive by remember { mutableStateOf(isInteractive) }
+
+    val latestCallbacks = rememberUpdatedState(
+        Triple(onLoadingChanged, onPlaybackState, onPageFailed)
+    )
+    val latestInitialSeekSec = rememberUpdatedState(initialSeekSec)
+    val latestEmbedUrl = rememberUpdatedState(embedUrl)
+
+    AndroidView(
+        factory = { ctx ->
+            lateinit var webView: WebView
+            val bridge = object {
+                @JavascriptInterface
+                fun onState(posSec: Double, durSec: Double, playing: Boolean) {
+                    val posMs = if (posSec.isFinite() && posSec >= 0) (posSec * 1000.0).toLong() else -1L
+                    val durMs = if (durSec.isFinite() && durSec > 0) (durSec * 1000.0).toLong() else 0L
+                    webView.post {
+                        latestCallbacks.value.second(posMs, durMs, playing)
+                    }
+                }
+            }
+
+            webView = WebView(ctx).apply {
+                layoutParams = FrameLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                )
+                setBackgroundColor(AndroidColor.BLACK)
+                keepScreenOn = keepScreenAwake
+                isFocusable = isInteractive
+                isFocusableInTouchMode = isInteractive
+                descendantFocusability = if (isInteractive) {
+                    android.view.ViewGroup.FOCUS_AFTER_DESCENDANTS
+                } else {
+                    android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
+                }
+
+                settings.apply {
+                    javaScriptEnabled = true
+                    domStorageEnabled = true
+                    databaseEnabled = true
+                    mediaPlaybackRequiresUserGesture = false
+                    loadWithOverviewMode = true
+                    useWideViewPort = true
+                    setSupportZoom(false)
+                    builtInZoomControls = false
+                    setSupportMultipleWindows(true)
+                    javaScriptCanOpenWindowsAutomatically = false
+                    mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                    userAgentString = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+                }
+
+                addJavascriptInterface(bridge, "CineVietTvBridge")
+
+                webChromeClient = object : WebChromeClient() {
+                    override fun onCreateWindow(
+                        view: WebView?,
+                        isDialog: Boolean,
+                        isUserGesture: Boolean,
+                        resultMsg: Message?
+                    ): Boolean {
+                        return false
+                    }
+                }
+
+                webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(
+                        view: WebView?,
+                        request: WebResourceRequest?
+                    ): Boolean {
+                        val uri = request?.url ?: return true
+                        return !isAllowedEmbedNavigation(uri, initialHost)
+                    }
+
+                    override fun onPageFinished(view: WebView?, url: String?) {
+                        super.onPageFinished(view, url)
+                        latestCallbacks.value.first(false)
+                        val seekInit = latestInitialSeekSec.value.coerceAtLeast(0L)
+                        view?.evaluateJavascript(
+                            """
+                            (function() {
+                              if (window.__cinevietTvInstalled) return;
+                              window.__cinevietTvInstalled = true;
+                              var initialSeek = $seekInit;
+                              var seekApplied = false;
+                              function findVideo() {
+                                return document.querySelector('video');
+                              }
+                              function notifyState() {
+                                var v = findVideo();
+                                if (!v || !window.CineVietTvBridge) return;
+                                if (initialSeek > 5 && !seekApplied && v.readyState >= 1 && v.duration > initialSeek) {
+                                  seekApplied = true;
+                                  try { v.currentTime = initialSeek; } catch (e) {}
+                                }
+                                try {
+                                  window.CineVietTvBridge.onState(
+                                    Number(v.currentTime || 0),
+                                    Number(v.duration || 0),
+                                    Boolean(!v.paused && !v.ended)
+                                  );
+                                } catch (e) {}
+                              }
+                              window.__cinevietToggle = function() {
+                                var v = findVideo();
+                                if (v) {
+                                  if (v.paused) { v.play().catch(function(){}); } else { v.pause(); }
+                                  notifyState();
+                                  return true;
+                                }
+                                var btn = document.querySelector('.jw-display-icon-container, .vjs-big-play-button, button[aria-label*="Play"], .play-button');
+                                if (btn) { btn.click(); return true; }
+                                return false;
+                              };
+                              window.__cinevietSeek = function(deltaSec) {
+                                var v = findVideo();
+                                if (!v || !isFinite(v.duration)) return false;
+                                v.currentTime = Math.max(0, Math.min(v.duration, (v.currentTime || 0) + Number(deltaSec || 0)));
+                                notifyState();
+                                return true;
+                              };
+                              setInterval(notifyState, 1500);
+                              notifyState();
+                            })();
+                            """.trimIndent(),
+                            null
+                        )
+                    }
+
+                    override fun onReceivedError(
+                        view: WebView?,
+                        errorCode: Int,
+                        description: String?,
+                        failingUrl: String?
+                    ) {
+                        if (failingUrl == null || failingUrl == latestEmbedUrl.value) {
+                            latestCallbacks.value.third("Không tải được trình phát Web ($description). Vui lòng chọn tập hoặc server khác.")
+                        }
+                    }
+                }
+
+                loadedUrl = embedUrl
+                loadUrl(embedUrl)
+            }
+            onWebViewReady(webView)
+            webView
+        },
+        update = { webView ->
+            if (webView.keepScreenOn != keepScreenAwake) {
+                webView.keepScreenOn = keepScreenAwake
+            }
+            if (lastInteractive != isInteractive) {
+                lastInteractive = isInteractive
+                webView.isFocusable = isInteractive
+                webView.isFocusableInTouchMode = isInteractive
+                webView.descendantFocusability = if (isInteractive) {
+                    android.view.ViewGroup.FOCUS_AFTER_DESCENDANTS
+                } else {
+                    android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
+                }
+                if (isInteractive) {
+                    webView.requestFocus()
+                }
+            }
+            if (loadedUrl != embedUrl) {
+                loadedUrl = embedUrl
+                onLoadingChanged(true)
+                webView.loadUrl(embedUrl)
+            }
+        },
+        onRelease = { webView ->
+            onDisposeWebView(webView)
+            runCatching {
+                webView.stopLoading()
+                webView.loadUrl("about:blank")
+                webView.removeJavascriptInterface("CineVietTvBridge")
+                webView.destroy()
+            }
+        },
+        modifier = modifier
+    )
 }

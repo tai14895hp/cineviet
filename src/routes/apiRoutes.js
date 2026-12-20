@@ -2827,11 +2827,11 @@ router.post('/admin/aff-seed/import', async (req, res) => {
 
 const defaultAppUpdate = {
   enabled: true,
-  latest_version: '1.0.16',
-  latest_build: 17,
+  latest_version: '1.0.17',
+  latest_build: 18,
   force_update: false,
-  title: 'Bản Cập Nhật CineViet 1.0.16 (Build 17)',
-  release_notes: '• Cập nhật phiên bản v1.0.16 (Build 17) cho toàn bộ iOS, Android, Android TV, LG webOS & Desktop\n• Sửa triệt để lỗi tải danh mục & tìm kiếm Song Ngữ và hỗ trợ phát ViCDN HLS trên TV\n• Nâng cấp lọc kết hợp Song Ngữ + Thể loại + Quốc gia và tối ưu tốc độ tải danh mục',
+  title: 'Bản Cập Nhật CineViet 1.0.17 (Build 18)',
+  release_notes: '• Cập nhật phiên bản v1.0.17 (Build 18) cho Android TV, Mobile iOS/Android\n• Android TV hỗ trợ phát trực tiếp cả nguồn link embed (VodPhim, NguonC) qua WebView fallback + ghép sẵn server HLS KKPhim',
 
   apk_mobile_url: '/downloads/CineViet-Mobile-release.apk',
 

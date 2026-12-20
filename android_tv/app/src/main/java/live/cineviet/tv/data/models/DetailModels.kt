@@ -157,14 +157,36 @@ data class EpisodeItem(
         }
         return ""
     }
+
+    fun resolveWebEmbedUrl(): String {
+        val raw = linkEmbed?.trim() ?: ""
+        if (raw.isBlank()) return ""
+        if (raw.startsWith("/")) return "https://cineviet.live$raw"
+        if (raw.startsWith("http://cineviet.live")) {
+            return raw.replace("http://cineviet.live", "https://cineviet.live")
+        }
+        return raw
+    }
 }
 
 fun selectTvPlayableServers(rawEpisodes: List<EpisodeServer>): List<EpisodeServer> {
-    val withHls = rawEpisodes.filter { srv -> srv.serverData.any { it.resolveHlsUrl().isNotBlank() } }
-    if (withHls.isEmpty()) return rawEpisodes
-    val kkphim = withHls.filter { srv ->
+    if (rawEpisodes.isEmpty()) return emptyList()
+    val kkphimHls = mutableListOf<EpisodeServer>()
+    val otherHls = mutableListOf<EpisodeServer>()
+    val embedOnly = mutableListOf<EpisodeServer>()
+
+    for (srv in rawEpisodes) {
+        val hasHls = srv.serverData.any { it.resolveHlsUrl().isNotBlank() }
+        val hasEmbed = srv.serverData.any { it.resolveWebEmbedUrl().isNotBlank() }
         val name = srv.serverName.lowercase()
-        !name.contains("nc") && !name.contains("nguonc") && !name.contains("song ngữ") && !name.contains("vicdn") && !name.contains("vp") && !name.contains("vodphim")
+        val isSecondary = name.contains("nc") || name.contains("nguonc") || name.contains("song ngữ") ||
+            name.contains("vicdn") || name.contains("vp") || name.contains("vodphim")
+        when {
+            hasHls && !isSecondary -> kkphimHls.add(srv)
+            hasHls -> otherHls.add(srv)
+            hasEmbed -> embedOnly.add(srv)
+        }
     }
-    return kkphim.ifEmpty { withHls }
+    val ordered = kkphimHls + otherHls + embedOnly
+    return ordered.ifEmpty { rawEpisodes }
 }
