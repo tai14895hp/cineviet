@@ -1,6 +1,9 @@
 const kkphimService = require('./kkphimService');
 const vicdnService = require('./vicdnService');
 
+const PERSON_CACHE_TTL_MS = 2 * 60 * 60 * 1000;
+const PERSON_CACHE_MAX = 500;
+
 function slugify(text) {
   if (!text) return '';
   return text
@@ -39,6 +42,11 @@ const FAMOUS_PORTRAITS = {
 const tmdbService = require('./tmdbService');
 
 class PersonService {
+  constructor() {
+    this.cache = new Map();
+    this.inFlight = new Map();
+  }
+
   /**
    * Deterministic avatar for any person name with TMDb caching
    */
@@ -58,6 +66,32 @@ class PersonService {
     const rawName = (query || '').trim();
     if (!rawName) throw new Error('Tên diễn viên / đạo diễn không hợp lệ');
 
+    const cacheKey = `${type}:${rawName.toLowerCase()}`;
+    const cached = this.cache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.value;
+    }
+    if (this.inFlight.has(cacheKey)) {
+      return this.inFlight.get(cacheKey);
+    }
+
+    const promise = this._fetchPersonDetail(rawName, type)
+      .then(result => {
+        if (this.cache.size >= PERSON_CACHE_MAX) {
+          this.cache.delete(this.cache.keys().next().value);
+        }
+        this.cache.set(cacheKey, { value: result, expiresAt: Date.now() + PERSON_CACHE_TTL_MS });
+        return result;
+      })
+      .finally(() => {
+        this.inFlight.delete(cacheKey);
+      });
+
+    this.inFlight.set(cacheKey, promise);
+    return promise;
+  }
+
+  async _fetchPersonDetail(rawName, type = 'actor') {
     const displayName = rawName.includes('-')
       ? rawName.split('-').map(s => s.charAt(0).toUpperCase() + s.slice(1)).join(' ')
       : rawName;

@@ -20,6 +20,17 @@ const router = express.Router();
 const publicFile = (file) => path.join(config.PUBLIC_DIR, file);
 const mobileFile = (file) => path.join(config.PUBLIC_DIR, 'mobile', file);
 const tvFile = (file) => path.join(config.PUBLIC_DIR, 'tv', file);
+const templateCache = new Map();
+async function readPublicHtml(file) {
+  const fullPath = publicFile(file);
+  if (!config.IS_PRODUCTION) return fs.readFile(fullPath, 'utf8');
+  const now = Date.now();
+  const cached = templateCache.get(fullPath);
+  if (cached && cached.expiresAt > now) return cached.html;
+  const html = await fs.readFile(fullPath, 'utf8');
+  templateCache.set(fullPath, { html, expiresAt: now + 60000 });
+  return html;
+}
 
 const { sendPageError, episodeExists } = require('../services/pageError');
 const seo = require('../services/seoService');
@@ -450,7 +461,7 @@ router.get('/kham-pha', async (req, res, next) => {
 
 async function renderMovieDetailPage(req, res, slug, customSeo = null) {
   try {
-    const rawHtml = await fs.readFile(publicFile('chi-tiet.html'), 'utf8');
+    const rawHtml = await readPublicHtml('chi-tiet.html');
     // Invalid slugs must not create view counters.
     const movieData = await kkphimService.getMovieDetail(slug);
     if (!movieData?.movie) return sendPageError(res, { status: 404 });
@@ -703,8 +714,9 @@ router.get(['/admin', '/quan-tri'], (req, res) => res.sendFile(publicFile('admin
 // Actor & Director Profile Pages
 router.get(['/dien-vien', '/dien-vien/:name', '/dao-dien', '/dao-dien/:name', '/nghe-si/:name'], async (req, res, next) => {
   try {
-    const rawHtml = await fs.readFile(publicFile('dien-vien.html'), 'utf8');
+    const rawHtml = await readPublicHtml('dien-vien.html');
     const settings = await dbService.getSettings();
+    res.set('Cache-Control', 'public, max-age=900, stale-while-revalidate=3600');
     res.send(bannerService.decorate(rawHtml, settings));
   } catch (err) { next(err); }
 });

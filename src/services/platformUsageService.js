@@ -8,7 +8,7 @@ const PLATFORMS = ['web', 'android', 'ios', 'android_tv', 'webos', 'windows', 'm
 const WINDOW_5M_MS = 5 * 60 * 1000;
 const WINDOW_15M_MS = 15 * 60 * 1000;
 const WINDOW_24H_MS = 24 * 60 * 60 * 1000;
-const PERSIST_DEBOUNCE_MS = 15 * 1000;
+const PERSIST_DEBOUNCE_MS = 60 * 1000;
 const MAX_CLIENTS = 20000;
 const DEFAULT_STORAGE_PATH = process.env.PLATFORM_USAGE_PATH || path.join(path.dirname(config.DB_PATH), 'platform-usage.json');
 

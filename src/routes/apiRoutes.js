@@ -392,7 +392,10 @@ router.get('/movies/:slug', async (req, res) => {
 
     if (!data?.movie) return res.status(404).json({ status: false, message: 'Không tìm thấy thông tin phim' });
 
-    dbService.incrementMovieView(slug).catch(() => {});
+    const reqUa = String(req.get('user-agent') || '');
+    if (!/(?:googlebot|bingbot|yandexbot|baiduspider|duckduckbot|slurp|facebookexternalhit|twitterbot|telegrambot|ahrefsbot|semrushbot|mj12bot|dotbot|petalbot)/i.test(reqUa)) {
+      dbService.incrementMovieView(slug).catch(() => {});
+    }
 
     
 
@@ -3890,6 +3893,8 @@ router.get('/person/:name', async (req, res) => {
     const type = req.query.type || 'actor';
 
     const data = await personService.getPersonDetail(name, type);
+
+    res.set('Cache-Control', 'public, max-age=1800, stale-while-revalidate=86400');
 
     res.json({ status: true, data });
 

@@ -5893,6 +5893,246 @@
   ],
   "audit_log": [
     {
+      "id": "b9214dfc-0cb7-436b-9d7c-1d0dce8de652",
+      "actor_id": "admin_test_1",
+      "action": "admin.result",
+      "target_id": "/api/admin/growth/bot/accounts/telegram_3385",
+      "detail": {
+        "request_id": "c06f2188-a44b-42e3-8022-50ad3e28fa78",
+        "status": 200,
+        "phase": "finished"
+      },
+      "created_at": "2026-12-20T11:36:13.456Z"
+    },
+    {
+      "id": "4b904a00-82d4-46cf-b627-7368bbbe2330",
+      "actor_id": "admin_test_1",
+      "action": "admin.request",
+      "target_id": "/api/admin/growth/bot/accounts/telegram_3385",
+      "detail": {
+        "request_id": "c06f2188-a44b-42e3-8022-50ad3e28fa78",
+        "method": "DELETE",
+        "phase": "started"
+      },
+      "created_at": "2026-12-20T11:36:13.444Z"
+    },
+    {
+      "id": "c95679e8-8d58-41c2-a16f-caac1047efda",
+      "actor_id": "admin_test_1",
+      "action": "admin.result",
+      "target_id": "/api/admin/growth/bot/toggle/telegram_3385",
+      "detail": {
+        "request_id": "fd153bcc-cd23-43ce-9a02-29a465602c71",
+        "status": 200,
+        "phase": "finished"
+      },
+      "created_at": "2026-12-20T11:36:13.433Z"
+    },
+    {
+      "id": "5ec7f04d-3442-424c-9284-e92d877290e8",
+      "actor_id": "admin_test_1",
+      "action": "admin.request",
+      "target_id": "/api/admin/growth/bot/toggle/telegram_3385",
+      "detail": {
+        "request_id": "fd153bcc-cd23-43ce-9a02-29a465602c71",
+        "method": "POST",
+        "phase": "started"
+      },
+      "created_at": "2026-12-20T11:36:13.420Z"
+    },
+    {
+      "id": "51683e11-4feb-4839-96c2-556dc13c6645",
+      "actor_id": "admin_test_1",
+      "action": "admin.result",
+      "target_id": "/api/admin/growth/bot/accounts",
+      "detail": {
+        "request_id": "927ef420-680c-43ef-bd4b-f4c3ec71b511",
+        "status": 200,
+        "phase": "finished"
+      },
+      "created_at": "2026-12-20T11:36:13.391Z"
+    },
+    {
+      "id": "951a4d68-3b9b-421e-aaa8-eca2b4afd502",
+      "actor_id": "admin_test_1",
+      "action": "admin.request",
+      "target_id": "/api/admin/growth/bot/accounts",
+      "detail": {
+        "request_id": "927ef420-680c-43ef-bd4b-f4c3ec71b511",
+        "method": "POST",
+        "phase": "started"
+      },
+      "created_at": "2026-12-20T11:36:13.380Z"
+    },
+    {
+      "id": "21fa5786-68dd-4486-82cd-024e9f88d673",
+      "actor_id": "admin_test_1",
+      "action": "admin.result",
+      "target_id": "/api/admin/growth/bot/seed/auto-batch",
+      "detail": {
+        "request_id": "cb9e8177-1fbb-40d6-996b-04212edd2ef5",
+        "status": 200,
+        "phase": "finished"
+      },
+      "created_at": "2026-12-20T11:36:13.373Z"
+    },
+    {
+      "id": "d980e149-c5d9-45ef-b80a-b9f0a00ed061",
+      "actor_id": "admin_test_1",
+      "action": "admin.request",
+      "target_id": "/api/admin/growth/bot/seed/auto-batch",
+      "detail": {
+        "request_id": "cb9e8177-1fbb-40d6-996b-04212edd2ef5",
+        "method": "POST",
+        "phase": "started"
+      },
+      "created_at": "2026-12-20T11:36:13.361Z"
+    },
+    {
+      "id": "43efd71c-966a-4e8e-a0e8-f4309c76bddb",
+      "actor_id": "admin_test_1",
+      "action": "admin.result",
+      "target_id": "/api/admin/growth/bot/seed",
+      "detail": {
+        "request_id": "6b3072a6-4e81-4b82-b99a-0fa39429d046",
+        "status": 200,
+        "phase": "finished"
+      },
+      "created_at": "2026-12-20T11:36:13.354Z"
+    },
+    {
+      "id": "ba9b925a-ee6b-4342-bc86-affdeef78a06",
+      "actor_id": "admin_test_1",
+      "action": "admin.request",
+      "target_id": "/api/admin/growth/bot/seed",
+      "detail": {
+        "request_id": "6b3072a6-4e81-4b82-b99a-0fa39429d046",
+        "method": "POST",
+        "phase": "started"
+      },
+      "created_at": "2026-12-20T11:36:13.339Z"
+    },
+    {
+      "id": "6ab15d57-9bf4-4ff9-9a9a-d3e1a19abe0f",
+      "actor_id": "admin_test_1",
+      "action": "admin.result",
+      "target_id": "/api/admin/growth/bot/accounts/telegram_4690",
+      "detail": {
+        "request_id": "916b671e-a4a7-49c2-bdc2-ac68f613e04c",
+        "status": 200,
+        "phase": "finished"
+      },
+      "created_at": "2026-12-20T11:33:24.750Z"
+    },
+    {
+      "id": "0b696c18-8811-4b5e-8dc5-8b113b5ea592",
+      "actor_id": "admin_test_1",
+      "action": "admin.request",
+      "target_id": "/api/admin/growth/bot/accounts/telegram_4690",
+      "detail": {
+        "request_id": "916b671e-a4a7-49c2-bdc2-ac68f613e04c",
+        "method": "DELETE",
+        "phase": "started"
+      },
+      "created_at": "2026-12-20T11:33:24.738Z"
+    },
+    {
+      "id": "0c22f44a-fcee-44cf-b8d3-4b97b3c9ed38",
+      "actor_id": "admin_test_1",
+      "action": "admin.result",
+      "target_id": "/api/admin/growth/bot/toggle/telegram_4690",
+      "detail": {
+        "request_id": "23233f99-a2a5-492c-8b42-daa1db192ebf",
+        "status": 200,
+        "phase": "finished"
+      },
+      "created_at": "2026-12-20T11:33:24.732Z"
+    },
+    {
+      "id": "d5a3ac53-d49d-4d84-a594-470ffaa76eb8",
+      "actor_id": "admin_test_1",
+      "action": "admin.request",
+      "target_id": "/api/admin/growth/bot/toggle/telegram_4690",
+      "detail": {
+        "request_id": "23233f99-a2a5-492c-8b42-daa1db192ebf",
+        "method": "POST",
+        "phase": "started"
+      },
+      "created_at": "2026-12-20T11:33:24.722Z"
+    },
+    {
+      "id": "42da7bdf-2e4e-4539-8787-da01f92dc6dd",
+      "actor_id": "admin_test_1",
+      "action": "admin.result",
+      "target_id": "/api/admin/growth/bot/accounts",
+      "detail": {
+        "request_id": "c772d804-de85-4739-8d54-8bb152801956",
+        "status": 200,
+        "phase": "finished"
+      },
+      "created_at": "2026-12-20T11:33:24.697Z"
+    },
+    {
+      "id": "7f31398a-35fe-4608-83fb-4511a944f2d6",
+      "actor_id": "admin_test_1",
+      "action": "admin.request",
+      "target_id": "/api/admin/growth/bot/accounts",
+      "detail": {
+        "request_id": "c772d804-de85-4739-8d54-8bb152801956",
+        "method": "POST",
+        "phase": "started"
+      },
+      "created_at": "2026-12-20T11:33:24.686Z"
+    },
+    {
+      "id": "5fcde33e-2ff7-4e69-bf53-66870a9a2518",
+      "actor_id": "admin_test_1",
+      "action": "admin.result",
+      "target_id": "/api/admin/growth/bot/seed/auto-batch",
+      "detail": {
+        "request_id": "0eca899d-c2c6-491c-bc37-fe79c138782b",
+        "status": 200,
+        "phase": "finished"
+      },
+      "created_at": "2026-12-20T11:33:24.680Z"
+    },
+    {
+      "id": "06f45853-123c-4afe-a59f-37147eb72f72",
+      "actor_id": "admin_test_1",
+      "action": "admin.request",
+      "target_id": "/api/admin/growth/bot/seed/auto-batch",
+      "detail": {
+        "request_id": "0eca899d-c2c6-491c-bc37-fe79c138782b",
+        "method": "POST",
+        "phase": "started"
+      },
+      "created_at": "2026-12-20T11:33:24.668Z"
+    },
+    {
+      "id": "d2391a54-f356-4b9b-bdee-8d9f8fef0910",
+      "actor_id": "admin_test_1",
+      "action": "admin.result",
+      "target_id": "/api/admin/growth/bot/seed",
+      "detail": {
+        "request_id": "e1b7da1b-5892-4419-8f8d-b5fb8500cf9f",
+        "status": 200,
+        "phase": "finished"
+      },
+      "created_at": "2026-12-20T11:33:24.648Z"
+    },
+    {
+      "id": "491d33b2-61fc-428d-95a8-423c7f7f7035",
+      "actor_id": "admin_test_1",
+      "action": "admin.request",
+      "target_id": "/api/admin/growth/bot/seed",
+      "detail": {
+        "request_id": "e1b7da1b-5892-4419-8f8d-b5fb8500cf9f",
+        "method": "POST",
+        "phase": "started"
+      },
+      "created_at": "2026-12-20T11:33:24.574Z"
+    },
+    {
       "id": "01d7465c-2f9e-44eb-a145-1d39da7c7e4b",
       "actor_id": "admin_test_1",
       "action": "admin.result",
