@@ -376,6 +376,15 @@ router.get('/embed/vicdn/:videoId', async (req, res) => {
                   } catch (_) {}
                 }
               });
+              var notifyEmbedError = function() {
+                try {
+                  if (window.parent && window.parent !== window) {
+                    window.parent.postMessage({ type: 'vicdn-embed-error', videoId: ${JSON.stringify(videoId)} }, window.location.origin);
+                  }
+                } catch (_) {}
+              };
+              p.on('error', notifyEmbedError);
+              p.on('setupError', notifyEmbedError);
             }
           } catch (_) {}
         }, 300);

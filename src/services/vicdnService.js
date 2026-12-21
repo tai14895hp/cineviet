@@ -67,6 +67,7 @@ class ViCDNService {
   constructor() {
     this.baseUrl = 'https://vicdn.cc/api';
     this.cache = new MemoryCache();
+    this.inFlight = new Map();
     this.moviesByTmdb = new Map();
     this.moviesBySlug = new Map();
     this.moviesByEname = new Map();
@@ -666,51 +667,87 @@ class ViCDNService {
     }
   }
 
+  singleFlight(key, factory) {
+    if (this.inFlight.has(key)) return this.inFlight.get(key);
+    const promise = Promise.resolve().then(factory).finally(() => {
+      this.inFlight.delete(key);
+    });
+    this.inFlight.set(key, promise);
+    return promise;
+  }
+
+  async fetchTextWithRetry(url, headers = {}, { attempts = 2, timeoutMs = 10000 } = {}) {
+    let lastError = null;
+    for (let i = 0; i < attempts; i++) {
+      try {
+        const res = await fetch(url, {
+          headers,
+          signal: AbortSignal.timeout(timeoutMs)
+        });
+        if (res.ok) return await res.text();
+        if (res.status === 404) return null;
+        lastError = new Error(`HTTP ${res.status}`);
+      } catch (err) {
+        lastError = err;
+      }
+      if (i + 1 < attempts) {
+        await new Promise(resolve => setTimeout(resolve, 200 * (i + 1)));
+      }
+    }
+    if (lastError) throw lastError;
+    return null;
+  }
+
   async getStreamMetadata(videoId) {
     if (!videoId) return null;
     const cacheKey = `vicdn_stream_meta_${videoId}`;
     const cached = this.cache.get(cacheKey);
     if (cached) return cached;
 
-    try {
-      const res = await fetch(`https://vicdn.cc/${videoId}`, {
-        headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36' },
-        signal: AbortSignal.timeout(8000)
-      });
-      if (!res.ok) return null;
-      const html = await res.text();
-      let js = html;
-      const packerMatch = html.match(/eval\(function\(p,a,c,k,e,d\)[\s\S]+?\.split\('\|'\)\)\)/g);
-      if (packerMatch) {
-        for (const match of packerMatch) {
-          if (match.includes('AUDIO_SOURCES') || match.includes('VIDEO_ID')) {
-            try {
-              const fn = new Function('return ' + match.replace(/^eval/, ''));
-              js = fn();
-              break;
-            } catch (_) {}
+    return this.singleFlight(`meta:${videoId}`, async () => {
+      const recheck = this.cache.get(cacheKey);
+      if (recheck) return recheck;
+      try {
+        const html = await this.fetchTextWithRetry(
+          `https://vicdn.cc/${videoId}`,
+          { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36' },
+          { attempts: 2, timeoutMs: 10000 }
+        );
+        if (!html) return null;
+
+        let js = html;
+        const packerMatch = html.match(/eval\(function\(p,a,c,k,e,d\)[\s\S]+?\.split\('\|'\)\)\)/g);
+        if (packerMatch) {
+          for (const match of packerMatch) {
+            if (match.includes('AUDIO_SOURCES') || match.includes('VIDEO_ID')) {
+              try {
+                const fn = new Function('return ' + match.replace(/^eval/, ''));
+                js = fn();
+                break;
+              } catch (_) {}
+            }
           }
         }
-      }
 
-      const audioSources = {};
-      const audioMatches = js.matchAll(/AUDIO_SOURCES\.([a-zA-Z0-9_]+)\s*=\s*['"]([^'"]+)['"]/g);
-      for (const m of audioMatches) {
-        audioSources[m[1]] = m[2];
-      }
+        const audioSources = {};
+        const audioMatches = js.matchAll(/AUDIO_SOURCES\.([a-zA-Z0-9_]+)\s*=\s*['"]([^'"]+)['"]/g);
+        for (const m of audioMatches) {
+          audioSources[m[1]] = m[2];
+        }
 
-      const vttVi = js.match(/VTT_VI_URL\s*=\s*['"]([^'"]+)['"]/)?.[1] || '';
-      const vttEn = js.match(/VTT_EN_URL\s*=\s*['"]([^'"]+)['"]/)?.[1] || '';
+        const vttVi = js.match(/VTT_VI_URL\s*=\s*['"]([^'"]+)['"]/)?.[1] || '';
+        const vttEn = js.match(/VTT_EN_URL\s*=\s*['"]([^'"]+)['"]/)?.[1] || '';
 
-      const data = { audioSources, vttVi, vttEn };
-      if (Object.keys(audioSources).length > 0) {
-        this.cache.set(cacheKey, data, 2 * 60 * 60 * 1000); // 2 hours
+        const data = { audioSources, vttVi, vttEn };
+        if (Object.keys(audioSources).length > 0) {
+          this.cache.set(cacheKey, data, 2 * 60 * 60 * 1000); // 2 hours
+        }
+        return data;
+      } catch (err) {
+        console.warn(`[ViCDN] getStreamMetadata error for ${videoId}:`, err.message);
+        return null;
       }
-      return data;
-    } catch (err) {
-      console.warn(`[ViCDN] getStreamMetadata error for ${videoId}:`, err.message);
-      return null;
-    }
+    });
   }
 
   async getMasterPlaylist(videoId, baseOrigin = '') {
@@ -739,38 +776,43 @@ class ViCDNService {
     const cached = this.cache.get(cacheKey);
     if (cached) return cached;
 
-    const meta = await this.getStreamMetadata(videoId);
-    if (!meta || !meta.audioSources) return null;
-    const url = meta.audioSources[track] || meta.audioSources.original;
-    if (!url) return null;
+    return this.singleFlight(`track:${videoId}:${track}`, async () => {
+      const recheck = this.cache.get(cacheKey);
+      if (recheck) return recheck;
 
-    try {
-      const res = await fetch(url, {
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
-          'Referer': `https://vicdn.cc/${videoId}`
-        },
-        signal: AbortSignal.timeout(8000)
-      });
-      if (!res.ok) return null;
-      const encText = await res.text();
-      let m3u8 = this.decryptAesGcm(encText);
-      if (!m3u8) return null;
+      const meta = await this.getStreamMetadata(videoId);
+      if (!meta || !meta.audioSources) return null;
+      const url = meta.audioSources[track] || meta.audioSources.original;
+      if (!url) return null;
 
-      // Rewrite blocked pages.dev domains to unblocked vicdn.cc CDN subdomains
-      m3u8 = m3u8.replace(/https:\/\/[^/]*?(x\d+)-vicdn-cc\.pages\.dev\//g, 'https://$1.vicdn.cc/');
+      try {
+        const encText = await this.fetchTextWithRetry(
+          url,
+          {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+            'Referer': `https://vicdn.cc/${videoId}`
+          },
+          { attempts: 2, timeoutMs: 10000 }
+        );
+        if (!encText) return null;
+        let m3u8 = this.decryptAesGcm(encText);
+        if (!m3u8) return null;
 
-      // Rewrite fMP4 .png segment URLs to local proxy to fix Content-Type (image/png -> video/mp4) and bypass 4G blocks
-      m3u8 = m3u8.replace(/https:\/\/(x\d+\.vicdn\.cc\/[^\s"']+\.png)/g, (match) => {
-        return `/api/stream/vicdn/segment?url=${encodeURIComponent(match)}`;
-      });
+        // Rewrite blocked pages.dev domains to unblocked vicdn.cc CDN subdomains
+        m3u8 = m3u8.replace(/https:\/\/[^/]*?(x\d+)-vicdn-cc\.pages\.dev\//g, 'https://$1.vicdn.cc/');
 
-      this.cache.set(cacheKey, m3u8, 60 * 60 * 1000); // 1 hour cache
-      return m3u8;
-    } catch (err) {
-      console.warn(`[ViCDN] getTrackPlaylist error for ${videoId}/${track}:`, err.message);
-      return null;
-    }
+        // Rewrite fMP4 .png segment URLs to local proxy to fix Content-Type (image/png -> video/mp4) and bypass 4G blocks
+        m3u8 = m3u8.replace(/https:\/\/(x\d+\.vicdn\.cc\/[^\s"']+\.png)/g, (match) => {
+          return `/api/stream/vicdn/segment?url=${encodeURIComponent(match)}`;
+        });
+
+        this.cache.set(cacheKey, m3u8, 60 * 60 * 1000); // 1 hour cache
+        return m3u8;
+      } catch (err) {
+        console.warn(`[ViCDN] getTrackPlaylist error for ${videoId}/${track}:`, err.message);
+        return null;
+      }
+    });
   }
 
   parseVTT(raw) {
@@ -854,30 +896,35 @@ class ViCDNService {
     const cached = this.cache.get(cacheKey);
     if (cached) return cached;
 
-    const meta = await this.getStreamMetadata(videoId);
-    if (!meta) return null;
-    const url = lang === 'en' ? meta.vttEn : meta.vttVi;
-    if (!url) return null;
+    return this.singleFlight(`sub:${videoId}:${lang}`, async () => {
+      const recheck = this.cache.get(cacheKey);
+      if (recheck) return recheck;
 
-    try {
-      const res = await fetch(url, {
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
-          'Referer': `https://vicdn.cc/${videoId}`
-        },
-        signal: AbortSignal.timeout(8000)
-      });
-      if (!res.ok) return null;
-      const encText = await res.text();
-      const vtt = this.decryptAesGcm(encText);
-      if (!vtt) return null;
+      const meta = await this.getStreamMetadata(videoId);
+      if (!meta) return null;
+      const url = lang === 'en' ? meta.vttEn : meta.vttVi;
+      if (!url) return null;
 
-      this.cache.set(cacheKey, vtt, 6 * 60 * 60 * 1000); // 6 hours cache
-      return vtt;
-    } catch (err) {
-      console.warn(`[ViCDN] getSubtitle error for ${videoId}/${lang}:`, err.message);
-      return null;
-    }
+      try {
+        const encText = await this.fetchTextWithRetry(
+          url,
+          {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+            'Referer': `https://vicdn.cc/${videoId}`
+          },
+          { attempts: 2, timeoutMs: 10000 }
+        );
+        if (!encText) return null;
+        const vtt = this.decryptAesGcm(encText);
+        if (!vtt) return null;
+
+        this.cache.set(cacheKey, vtt, 6 * 60 * 60 * 1000); // 6 hours cache
+        return vtt;
+      } catch (err) {
+        console.warn(`[ViCDN] getSubtitle error for ${videoId}/${lang}:`, err.message);
+        return null;
+      }
+    });
   }
 }
 

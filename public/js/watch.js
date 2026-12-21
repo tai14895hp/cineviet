@@ -1769,7 +1769,19 @@ document.addEventListener('DOMContentLoaded', async () => {
       iframe, url: safeUrl(ep.link_embed, 'about:blank'), onState: updateEmbedStatus,
       onFailure: message => offerRecovery(ep, savedTime, 'embed', message)
     });
-    cleanupControls = () => { embedSession.destroy(); updateEmbedStatus('ready'); };
+    const onEmbedMessage = (ev) => {
+      if (ev.origin === window.location.origin && ev.source === iframe.contentWindow && ev.data?.type === 'vicdn-embed-error') {
+        const msg = 'Server Song Ngữ đang gặp gián đoạn. Hãy thử lại hoặc chọn server khác.';
+        updateEmbedStatus('error', msg);
+        offerRecovery(ep, savedTime, 'embed', msg);
+      }
+    };
+    window.addEventListener('message', onEmbedMessage);
+    cleanupControls = () => {
+      window.removeEventListener('message', onEmbedMessage);
+      embedSession.destroy();
+      updateEmbedStatus('ready');
+    };
 
     // Quick Controls Bar: Only on Mobile, single clean button (PC uses player native controls)
     const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);

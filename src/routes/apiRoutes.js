@@ -131,85 +131,45 @@ router.post('/telegram/webhook', async (req, res) => {
 // ViCDN Direct Stream Endpoints (Bilingual HLS & Subtitles)
 
 router.get('/stream/vicdn/:videoId/master.m3u8', async (req, res) => {
-
   try {
-
     const videoId = req.params.videoId;
-
     const playlist = await vicdnService.getMasterPlaylist(videoId, '');
-
-    if (!playlist) return res.status(404).type('text/plain').send('ViCDN stream not found');
-
+    if (!playlist) return res.status(404).set('Cache-Control', 'no-store').type('text/plain').send('ViCDN stream not found');
     res.set('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
-
     res.set('Access-Control-Allow-Origin', '*');
-
     res.set('Cache-Control', 'public, max-age=3600');
-
     res.send(playlist);
-
   } catch (err) {
-
-    res.status(500).type('text/plain').send('Stream error');
-
+    res.status(500).set('Cache-Control', 'no-store').type('text/plain').send('Stream error');
   }
-
 });
-
-
 
 router.get('/stream/vicdn/:videoId/:track.m3u8', async (req, res) => {
-
   try {
-
     const { videoId, track } = req.params;
-
     const playlist = await vicdnService.getTrackPlaylist(videoId, track);
-
-    if (!playlist) return res.status(404).type('text/plain').send('ViCDN track not found');
-
+    if (!playlist) return res.status(404).set('Cache-Control', 'no-store').type('text/plain').send('ViCDN track not found');
     res.set('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
-
     res.set('Access-Control-Allow-Origin', '*');
-
     res.set('Cache-Control', 'public, max-age=3600');
-
     res.send(playlist);
-
   } catch (err) {
-
-    res.status(500).type('text/plain').send('Track error');
-
+    res.status(500).set('Cache-Control', 'no-store').type('text/plain').send('Track error');
   }
-
 });
 
-
-
 router.get('/stream/vicdn/:videoId/:lang.vtt', async (req, res) => {
-
   try {
-
     const { videoId, lang } = req.params;
-
     const sub = await vicdnService.getSubtitle(videoId, lang);
-
-    if (!sub) return res.status(404).type('text/plain').send('ViCDN subtitle not found');
-
+    if (!sub) return res.status(404).set('Cache-Control', 'no-store').type('text/plain').send('ViCDN subtitle not found');
     res.set('Content-Type', 'text/vtt; charset=utf-8');
-
     res.set('Access-Control-Allow-Origin', '*');
-
     res.set('Cache-Control', 'public, max-age=86400');
-
     res.send(sub);
-
   } catch (err) {
-
-    res.status(500).type('text/plain').send('Subtitle error');
-
+    res.status(500).set('Cache-Control', 'no-store').type('text/plain').send('Subtitle error');
   }
-
 });
 
 

@@ -60,3 +60,44 @@ test('EpisodeSources treats relative ViCDN stream and embed URLs as playable', (
   assert.equal(groups[0].label, 'Song Ngữ');
   assert.equal(groups[0].sources[0].count, 2);
 });
+
+test('vicdnService deduplicates concurrent metadata fetches and retries transient upstream errors', async () => {
+  vicdnService.cache.flushAll();
+  const originalFetch = global.fetch;
+  let metaCalls = 0;
+  let trackCalls = 0;
+  try {
+    global.fetch = async (url) => {
+      if (String(url).includes('https://vicdn.cc/tv-demo-1')) {
+        metaCalls++;
+        if (metaCalls === 1) {
+          return new Response('Service Unavailable', { status: 503 });
+        }
+        return new Response(
+          `<script>AUDIO_SOURCES.original='https://x101.vicdn.cc/o.m3u8';AUDIO_SOURCES.male='https://x101.vicdn.cc/m.m3u8';</script>`,
+          { status: 200 }
+        );
+      }
+      if (String(url).includes('https://x101.vicdn.cc/')) {
+        trackCalls++;
+        if (trackCalls === 1) {
+          throw new Error('ECONNRESET');
+        }
+        return new Response('#EXTM3U\nhttps://x101.vicdn.cc/seg1.png\n', { status: 200 });
+      }
+      throw new Error('Unexpected fetch url: ' + url);
+    };
+
+    const [orig, male] = await Promise.all([
+      vicdnService.getTrackPlaylist('tv-demo-1', 'original'),
+      vicdnService.getTrackPlaylist('tv-demo-1', 'male')
+    ]);
+    assert.ok(orig && orig.includes('#EXTM3U'));
+    assert.ok(orig.includes('/api/stream/vicdn/segment?url='));
+    assert.ok(male && male.includes('#EXTM3U'));
+    assert.equal(metaCalls, 2, 'Should run 1 initial failed attempt + 1 retry shared across concurrent callers');
+  } finally {
+    global.fetch = originalFetch;
+    vicdnService.cache.flushAll();
+  }
+});
