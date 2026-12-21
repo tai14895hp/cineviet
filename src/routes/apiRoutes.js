@@ -23,6 +23,7 @@ const dbService = require('../services/dbService');
 const partyService = require('../services/partyService');
 const communityChatService = require('../services/communityChatService');
 const platformUsageService = require('../services/platformUsageService');
+const cloaking = require('../services/cloakingService');
 const userRankService = require('../services/userRankService');
 
 const personService = require('../services/personService');
@@ -3584,6 +3585,17 @@ router.post('/community/chat', requireAuth, async (req, res) => {
 });
 
 router.post('/community/heartbeat', (req, res) => {
+  const ua = String(req.get('user-agent') || '');
+  const referer = String(req.get('referer') || '');
+  const isCrawler = cloaking.isBot(req) || /headlesschrome|playwright|puppeteer|phantomjs|selenium|lighthouse/i.test(ua);
+  const isUnauthPersonCrawl = !req.user?.id && /\/(?:dien-vien|dao-dien|nghe-si)(?:[/?]|$)/i.test(referer);
+  if (isCrawler || isUnauthPersonCrawl) {
+    return res.json({
+      status: true,
+      onlineCount: Math.max(1, communityChatService.getOnlineCount()),
+      activeRoomsCount: partyService.listPublicRooms().length
+    });
+  }
   const viewerKey = req.user?.id || req.headers['x-viewer-id'] || req.ip || 'guest';
   const result = communityChatService.heartbeat(viewerKey, {
     movieSlug: req.body?.movieSlug,

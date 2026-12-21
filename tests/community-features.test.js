@@ -140,6 +140,31 @@ test('API & View routes serve Watch Party lobby, rooms, chat, and highlights cle
     assert.ok(Array.isArray(hlJson.data.topComments));
     assert.ok(Array.isArray(hlJson.data.recentComments));
     assert.ok(Array.isArray(hlJson.data.hotGenres));
+
+    // Bots and unauthenticated /dien-vien/* crawls must not inflate onlineCount
+    const beforeCount = communityChatService.getOnlineCount();
+    const metaBotHb = await fetch(`${baseUrl}/api/community/heartbeat`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'User-Agent': 'Mozilla/5.0 Chrome/159.0.0.0 (compatible; meta-webindexer/1.1)',
+        'X-Viewer-Id': 'meta_bot_viewer'
+      },
+      body: JSON.stringify({})
+    });
+    assert.equal(metaBotHb.status, 200);
+    const actorCrawlHb = await fetch(`${baseUrl}/api/community/heartbeat`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) Chrome/159.0.0.0',
+        'Referer': 'https://cineviet.live/dien-vien/zhou-qi',
+        'X-Viewer-Id': 'actor_crawl_viewer'
+      },
+      body: JSON.stringify({})
+    });
+    assert.equal(actorCrawlHb.status, 200);
+    assert.equal(communityChatService.getOnlineCount(), beforeCount);
   } finally {
     await new Promise(resolve => server.close(resolve));
   }

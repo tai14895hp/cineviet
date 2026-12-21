@@ -613,12 +613,38 @@
       } catch (_) {}
     }
 
+    function isAutomatedBrowser() {
+      try {
+        if (navigator.webdriver === true) return true;
+        if (window.__nightmare || window._phantom || window.callPhantom) return true;
+        if (document.visibilityState === 'prerender') return true;
+        var ua = navigator.userAgent || '';
+        if (/headlesschrome|meta-webindexer|meta-externalagent|googlebot|bingbot|yandexbot|bytespider|gptbot|claudebot|ahrefsbot|semrushbot|crawler|spider|lighthouse/i.test(ua)) {
+          return true;
+        }
+        if (Array.isArray(navigator.languages) && navigator.languages.length === 0) return true;
+      } catch (_) {}
+      return false;
+    }
+
+    var isPersonInfoPage = /^\/(?:dien-vien|dao-dien|nghe-si)\b/i.test(window.location?.pathname || '');
+    var heartbeatStarted = false;
+    var heartbeatInterval = null;
+    function startHeartbeatLoop() {
+      if (heartbeatStarted) return;
+      if (isAutomatedBrowser()) return;
+      heartbeatStarted = true;
+      sendHeartbeat();
+      heartbeatInterval = setInterval(sendHeartbeat, HEARTBEAT_MS);
+    }
+
     fab?.addEventListener('click', function () {
       isOpen = !isOpen;
       drawer.classList.toggle('is-open', isOpen);
       drawer.setAttribute('aria-hidden', String(!isOpen));
       fab.classList.toggle('is-open', isOpen);
       fab.setAttribute('aria-expanded', String(isOpen));
+      startHeartbeatLoop();
       if (isOpen) {
         renderComposer(false);
         if (hasLoadedChat) renderMessages(cachedMessages);
@@ -634,9 +660,26 @@
       fab?.setAttribute('aria-expanded', 'false');
     });
 
-    sendHeartbeat();
     fetchChat(false);
-    setInterval(sendHeartbeat, HEARTBEAT_MS);
+    var clientBootMeta = getClientPlatformInfo();
+    if (!isAutomatedBrowser()) {
+      if (clientBootMeta.clientType !== 'web') {
+        startHeartbeatLoop();
+      } else if (!isPersonInfoPage) {
+        var onHumanSignal = function () {
+          window.removeEventListener('pointerdown', onHumanSignal, true);
+          window.removeEventListener('keydown', onHumanSignal, true);
+          window.removeEventListener('touchstart', onHumanSignal, true);
+          startHeartbeatLoop();
+        };
+        window.addEventListener('pointerdown', onHumanSignal, { capture: true, passive: true });
+        window.addEventListener('keydown', onHumanSignal, { capture: true, passive: true });
+        window.addEventListener('touchstart', onHumanSignal, { capture: true, passive: true });
+        setTimeout(function () {
+          if (document.visibilityState !== 'hidden') startHeartbeatLoop();
+        }, 12000);
+      }
+    }
     setInterval(function () {
       if (isOpen) fetchChat(false);
     }, CHAT_POLL_MS);

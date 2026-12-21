@@ -109,6 +109,11 @@ test('PlatformUsageService classifies all 8 platforms accurately and avoids doub
     assert.equal(svc.shouldTrackRequest(mockReq({ originalUrl: '/js/admin.js' })), false);
     assert.equal(svc.shouldTrackRequest(mockReq({ originalUrl: '/api/admin/stats' })), false);
     assert.equal(svc.shouldTrackRequest(mockReq({ originalUrl: '/', headers: { 'User-Agent': 'Googlebot/2.1' } })), false);
+    assert.equal(svc.shouldTrackRequest(mockReq({ originalUrl: '/api/community/heartbeat', method: 'POST', headers: { 'User-Agent': 'Mozilla/5.0 Chrome/159.0.0.0 (compatible; meta-webindexer/1.1)' } })), false);
+    assert.equal(svc.shouldTrackRequest(mockReq({ originalUrl: '/dien-vien/zhou-qi', headers: { 'User-Agent': 'Mozilla/5.0 Chrome/131.0.0.0' } })), false);
+    assert.equal(svc.shouldTrackRequest(mockReq({ originalUrl: '/phim/cau-be-rung-xanh-1999', headers: { 'User-Agent': 'Mozilla/5.0 Chrome/159.0.0.0' } })), false);
+    assert.equal(svc.shouldTrackRequest(mockReq({ originalUrl: '/api/community/heartbeat', method: 'POST', headers: { 'User-Agent': 'Mozilla/5.0 Chrome/159.0.0.0', Referer: 'https://cineviet.live/dien-vien/zhou-qi' } })), false);
+    assert.equal(svc.shouldTrackRequest(mockReq({ originalUrl: '/api/community/heartbeat', method: 'POST', headers: { 'User-Agent': 'Mozilla/5.0 Chrome/159.0.0.0', 'X-Viewer-Id': 'v_real_1' } })), true);
 
     const summary = svc.getSummary(now + 2000);
     for (const p of PLATFORMS) {

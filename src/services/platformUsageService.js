@@ -13,7 +13,7 @@ const MAX_CLIENTS = 20000;
 const DEFAULT_STORAGE_PATH = process.env.PLATFORM_USAGE_PATH || path.join(path.dirname(config.DB_PATH), 'platform-usage.json');
 
 const STATIC_EXT_RE = /\.(?:css|js|mjs|map|svg|png|jpe?g|webp|gif|ico|woff2?|ttf|eot|json|xml|txt|apk|ipa|ipk|exe|msi|dmg|appimage|deb|mp4|webm|ts|m3u8)$/i;
-const BOT_UA_RE = /(?:googlebot|bingbot|yandexbot|baiduspider|duckduckbot|slurp|facebookexternalhit|twitterbot|telegrambot|uptimerobot|statuscake|pingdom|ahrefsbot|semrushbot|mj12bot|dotbot|petalbot|curl\/|wget\/|python-urllib)/i;
+const BOT_UA_RE = /(?:googlebot|bingbot|yandexbot|baiduspider|duckduckbot|slurp|facebookexternalhit|meta-webindexer|meta-externalagent|twitterbot|telegrambot|uptimerobot|statuscake|pingdom|ahrefsbot|semrushbot|mj12bot|dotbot|petalbot|bytespider|gptbot|claudebot|amazonbot|oai-searchbot|perplexitybot|ccbot|anthropic-ai|applebot|headlesschrome|playwright|puppeteer|phantomjs|selenium|lighthouse|curl\/|wget\/|python-urllib)/i;
 
 async function atomicReplace(source, destination) {
   for (let attempt = 0; ; attempt++) {
@@ -69,6 +69,12 @@ class PlatformUsageService {
       reqPath.startsWith('/operations') ||
       reqPath.startsWith('/api/admin') ||
       reqPath.startsWith('/api/telegram') ||
+      reqPath.startsWith('/api/person') ||
+      reqPath.startsWith('/dien-vien') ||
+      reqPath.startsWith('/dao-dien') ||
+      reqPath.startsWith('/nghe-si') ||
+      reqPath.startsWith('/sitemap') ||
+      reqPath === '/robots.txt' ||
       reqPath === '/api/health' ||
       reqPath === '/api/ready' ||
       reqPath.startsWith('/downloads/') ||
@@ -85,6 +91,21 @@ class PlatformUsageService {
 
     const ua = this.getHeader(req, 'user-agent');
     if (ua && BOT_UA_RE.test(ua)) return false;
+    const referer = this.getHeader(req, 'referer');
+    if (!req.user?.id && reqPath === '/api/community/heartbeat' && /\/(?:dien-vien|dao-dien|nghe-si)(?:[/?]|$)/i.test(referer)) {
+      return false;
+    }
+    if (
+      method === 'GET' &&
+      !reqPath.startsWith('/api/') &&
+      !reqPath.startsWith('/webos') &&
+      !req.user?.id &&
+      !this.getHeader(req, 'x-viewer-id') &&
+      !this.getHeader(req, 'x-client-type') &&
+      !/cineviet|^dart\//i.test(ua)
+    ) {
+      return false;
+    }
     return true;
   }
 
