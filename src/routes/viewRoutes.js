@@ -488,7 +488,8 @@ async function renderMovieDetailPage(req, res, slug, customSeo = null) {
         res.locals.seoMovie = cached.seoMovie;
         if (cached.seoProgrammatic) res.locals.seoProgrammatic = cached.seoProgrammatic;
         if (!cloaking.isBot(req)) {
-          dbService.incrementMovieView(slug).catch(() => {});
+          if (typeof dbService.queueMovieView === 'function') dbService.queueMovieView(slug);
+          else dbService.incrementMovieView(slug).catch(() => {});
           if (indexNowService && typeof indexNowService.submitMovieSlugs === 'function') {
             indexNowService.submitMovieSlugs([slug]).catch(() => {});
           }
@@ -524,7 +525,8 @@ async function renderMovieDetailPage(req, res, slug, customSeo = null) {
       return res.send(cloakedHtml);
     }
     if (!cloaking.isBot(req)) {
-      dbService.incrementMovieView(slug).catch(() => {});
+      if (typeof dbService.queueMovieView === 'function') dbService.queueMovieView(slug);
+      else dbService.incrementMovieView(slug).catch(() => {});
       if (indexNowService && typeof indexNowService.submitMovieSlugs === 'function') {
         indexNowService.submitMovieSlugs([slug]).catch(() => {});
       }
@@ -642,7 +644,8 @@ async function handleWatchView(req, res) {
     if (!episodeExists(movieData, epSlug, serverParam)) return sendPageError(res, { status: 404 });
     res.locals.seoMovie = movieData.movie;
     if (!cloaking.isBot(req)) {
-      dbService.incrementMovieView(slug).catch(() => {});
+      if (typeof dbService.queueMovieView === 'function') dbService.queueMovieView(slug);
+      else dbService.incrementMovieView(slug).catch(() => {});
     }
 
     // Enrich with accurate TMDb / IMDb credits

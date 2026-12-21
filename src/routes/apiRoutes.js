@@ -353,8 +353,9 @@ router.get('/movies/:slug', async (req, res) => {
     if (!data?.movie) return res.status(404).json({ status: false, message: 'Không tìm thấy thông tin phim' });
 
     const reqUa = String(req.get('user-agent') || '');
-    if (!/(?:googlebot|bingbot|yandexbot|baiduspider|duckduckbot|slurp|facebookexternalhit|twitterbot|telegrambot|ahrefsbot|semrushbot|mj12bot|dotbot|petalbot)/i.test(reqUa)) {
-      dbService.incrementMovieView(slug).catch(() => {});
+    if (!/(?:googlebot|bingbot|yandexbot|baiduspider|duckduckbot|slurp|facebookexternalhit|twitterbot|telegrambot|ahrefsbot|semrushbot|mj12bot|dotbot|petalbot|meta-webindexer|meta-externalagent|bytespider|gptbot|claudebot)/i.test(reqUa)) {
+      if (typeof dbService.queueMovieView === 'function') dbService.queueMovieView(slug);
+      else dbService.incrementMovieView(slug).catch(() => {});
     }
 
     

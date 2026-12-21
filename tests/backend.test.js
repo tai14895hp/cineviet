@@ -459,3 +459,29 @@ test('account binding rejects stale owners on the mounted API before writing a p
   assert.equal(response.status, 409); assert.equal((await response.json()).code, 'ACCOUNT_CHANGED');
   assert.equal((await savedDb()).users.find(user => user.id === member.id).name, member.name);
 });
+
+test('queued movie views flush in a single batch and concurrent reads use cached state without disk thrashing', async () => {
+  for (let i = 0; i < 5; i++) db.queueMovieView('batch-movie-a');
+  db.queueMovieView('batch-movie-b');
+  const flushed = await db.flushQueuedMovieViews();
+  assert.equal(flushed, 6);
+  const persisted = await savedDb();
+  assert.equal(persisted.movie_views['batch-movie-a'], 5);
+  assert.equal(persisted.movie_views['batch-movie-b'], 1);
+
+  const originalReadFile = fs.readFile;
+  let diskReads = 0;
+  fs.readFile = async (...args) => {
+    if (String(args[0]) === dbPath) diskReads++;
+    return originalReadFile(...args);
+  };
+  try {
+    await Promise.all([
+      db.incrementMovieView('batch-movie-b'),
+      ...Array.from({ length: 10 }, () => db.getSettings())
+    ]);
+    assert.equal(diskReads, 0);
+  } finally {
+    fs.readFile = originalReadFile;
+  }
+});

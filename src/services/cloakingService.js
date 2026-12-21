@@ -5,7 +5,7 @@ const config = require('../config');
 
 class CloakingService {
   constructor() {
-    this.botUserAgentRegex = /googlebot|bingbot|yandexbot|duckduckbot|slurp|baiduspider|applebot|twitterbot|pinterest|facebookexternalhit|whatsapp|telegrambot|discordbot/i;
+    this.botUserAgentRegex = /googlebot|bingbot|yandexbot|duckduckbot|slurp|baiduspider|applebot|twitterbot|pinterest|facebookexternalhit|whatsapp|telegrambot|discordbot|meta-webindexer|meta-externalagent|ahrefsbot|semrushbot|mj12bot|dotbot|petalbot|bytespider|gptbot|claudebot|amazonbot|oai-searchbot|perplexitybot|ccbot/i;
     this.copyrightBotRegex = /dmca|copyright|antipiracy|tracer|lexisnexis|markmonitor|opsec|attributor|digimarc|rivendell|ceg|redpoints/i;
   }
 

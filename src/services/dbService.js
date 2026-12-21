@@ -51,10 +51,12 @@ class DbService {
     this.cacheCheckedAt = 0;
     this._inWriteLock = 0;
     this._readInFlight = null;
+    this._pendingViews = new Map();
+    this._viewsFlushTimer = null;
     this.operationQueue = Promise.resolve();
     // Serialize complete read-modify-write operations, while allowing pure reads to use the validated in-memory cache without lockfile contention.
     for (const name of Object.getOwnPropertyNames(DbService.prototype)) {
-      if (['constructor', 'read', 'write', 'close'].includes(name)) continue;
+      if (['constructor', 'read', 'write', 'close', 'queueMovieView'].includes(name)) continue;
       const operation = this[name].bind(this);
       if (READ_ONLY_METHODS.has(name)) {
         this[name] = (...args) => {
@@ -73,6 +75,10 @@ class DbService {
           });
           this._inWriteLock++;
           try { return await operation(...args); }
+          catch (err) {
+            this.cache = null;
+            throw err;
+          }
           finally {
             this._inWriteLock--;
             await release();
@@ -86,86 +92,61 @@ class DbService {
 
   async read() {
     if (this.store) return validateDatabase(await this.store.read());
-    if (this._inWriteLock === 0) {
-      const now = Date.now();
-      const statTtlMs = config.IS_PRODUCTION ? 500 : 0;
-      if (this.cache && statTtlMs > 0 && (now - this.cacheCheckedAt) < statTtlMs) {
-        return this.cache;
-      }
-      if (this.cache) {
-        try {
-          const st = await fs.stat(this.dbPath);
-          if (st.mtimeMs === this.cacheMtimeMs && st.size === this.cacheSize) {
-            this.cacheCheckedAt = now;
-            return this.cache;
-          }
-        } catch (_) {
-          this.cache = null;
-        }
-      }
-      if (this._readInFlight) return this._readInFlight;
-      this._readInFlight = (async () => {
-        try {
-          const [data, st] = await Promise.all([
-            fs.readFile(this.dbPath, 'utf8'),
-            fs.stat(this.dbPath).catch(() => null)
-          ]);
-          if (data && data.trim()) {
-            const parsed = validateDatabase(JSON.parse(data));
-            this.cache = parsed;
-            if (st) {
-              this.cacheMtimeMs = st.mtimeMs;
-              this.cacheSize = st.size;
-            }
-            this.cacheCheckedAt = Date.now();
-            return this.cache;
-          }
-          throw new Error('Database file is empty');
-        } catch (err) {
-          if (err.code === 'ENOENT') {
-            if (config.IS_PRODUCTION) throw new Error('Production database must be provisioned before startup');
-            const initial = { users: [], watchlist: [], history: [], comments: [] };
-            await this.write(initial);
-            return initial;
-          }
-          throw err;
-        } finally {
-          this._readInFlight = null;
-        }
-      })();
-      return this._readInFlight;
+    const now = Date.now();
+    const statTtlMs = config.IS_PRODUCTION ? 1500 : 0;
+    if (this.cache && statTtlMs > 0 && (now - this.cacheCheckedAt) < statTtlMs) {
+      return this.cache;
     }
-    try {
-      const [data, st] = await Promise.all([
-        fs.readFile(this.dbPath, 'utf8'),
-        fs.stat(this.dbPath).catch(() => null)
-      ]);
-      if (data && data.trim()) {
-        this.cache = validateDatabase(JSON.parse(data));
-        if (st) {
-          this.cacheMtimeMs = st.mtimeMs;
-          this.cacheSize = st.size;
+    if (this.cache) {
+      try {
+        const st = await fs.stat(this.dbPath);
+        if (st.mtimeMs === this.cacheMtimeMs && st.size === this.cacheSize) {
+          this.cacheCheckedAt = now;
+          return this.cache;
         }
-        this.cacheCheckedAt = Date.now();
-        return this.cache;
+      } catch (_) {
+        this.cache = null;
       }
-      throw new Error('Database file is empty');
-    } catch (err) {
-      if (err.code === 'ENOENT') {
-        if (config.IS_PRODUCTION) throw new Error('Production database must be provisioned before startup');
-        const initial = { users: [], watchlist: [], history: [], comments: [] };
-        await this.write(initial);
-        return initial;
-      }
-      throw err;
     }
+    if (this._readInFlight) return this._readInFlight;
+    this._readInFlight = (async () => {
+      try {
+        const [data, st] = await Promise.all([
+          fs.readFile(this.dbPath, 'utf8'),
+          fs.stat(this.dbPath).catch(() => null)
+        ]);
+        if (data && data.trim()) {
+          const parsed = validateDatabase(JSON.parse(data));
+          this.cache = parsed;
+          if (st) {
+            this.cacheMtimeMs = st.mtimeMs;
+            this.cacheSize = st.size;
+          }
+          this.cacheCheckedAt = Date.now();
+          return this.cache;
+        }
+        throw new Error('Database file is empty');
+      } catch (err) {
+        if (err.code === 'ENOENT') {
+          if (config.IS_PRODUCTION) throw new Error('Production database must be provisioned before startup');
+          const initial = { users: [], watchlist: [], history: [], comments: [] };
+          await this.write(initial);
+          return initial;
+        }
+        throw err;
+      } finally {
+        this._readInFlight = null;
+      }
+    })();
+    return this._readInFlight;
   }
 
   async write(data) {
     if (this.store) return this.store.write(validateDatabase(data));
     const tmpPath = `${this.dbPath}.${require('crypto').randomUUID()}.tmp`;
+    const serialized = config.IS_PRODUCTION ? JSON.stringify(data) : JSON.stringify(data, null, 2);
     try {
-      await fs.writeFile(tmpPath, JSON.stringify(data, null, 2), { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+      await fs.writeFile(tmpPath, serialized, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
       await atomicReplace(tmpPath, this.dbPath);
       this.cache = data;
       const st = await fs.stat(this.dbPath).catch(() => null);
@@ -174,6 +155,9 @@ class DbService {
         this.cacheSize = st.size;
       }
       this.cacheCheckedAt = Date.now();
+    } catch (err) {
+      this.cache = null;
+      throw err;
     } finally {
       await fs.unlink(tmpPath).catch(() => {});
     }
@@ -188,6 +172,11 @@ class DbService {
   }
 
   async close() {
+    if (this._viewsFlushTimer) {
+      clearTimeout(this._viewsFlushTimer);
+      this._viewsFlushTimer = null;
+    }
+    await this.flushQueuedMovieViews().catch(() => {});
     await this.operationQueue;
     await this.store?.close();
   }
@@ -904,6 +893,43 @@ class DbService {
     db.movie_views[slug] = (db.movie_views[slug] || 0) + 1;
     await this.write(db);
     return db.movie_views[slug];
+  }
+
+  queueMovieView(slug) {
+    if (!slug || typeof slug !== 'string') return;
+    const clean = slug.trim();
+    if (!clean) return;
+    if (!this._pendingViews) this._pendingViews = new Map();
+    this._pendingViews.set(clean, (this._pendingViews.get(clean) || 0) + 1);
+    if (!this._viewsFlushTimer) {
+      this._viewsFlushTimer = setTimeout(() => {
+        this._viewsFlushTimer = null;
+        this.flushQueuedMovieViews().catch(() => {});
+      }, 10000);
+      if (typeof this._viewsFlushTimer.unref === 'function') this._viewsFlushTimer.unref();
+    }
+  }
+
+  async flushQueuedMovieViews() {
+    if (!this._pendingViews || this._pendingViews.size === 0) return 0;
+    const batch = Array.from(this._pendingViews.entries());
+    this._pendingViews.clear();
+    try {
+      const db = await this.read();
+      if (!db.movie_views) db.movie_views = {};
+      let total = 0;
+      for (const [slug, count] of batch) {
+        db.movie_views[slug] = (db.movie_views[slug] || 0) + count;
+        total += count;
+      }
+      await this.write(db);
+      return total;
+    } catch (err) {
+      for (const [slug, count] of batch) {
+        this._pendingViews.set(slug, (this._pendingViews.get(slug) || 0) + count);
+      }
+      throw err;
+    }
   }
 
   // --- Popunder Click Tracking & Analytics ---
