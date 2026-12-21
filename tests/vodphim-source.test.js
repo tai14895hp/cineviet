@@ -493,3 +493,55 @@ test('kkphimService attaches KKPhim HLS servers to vp- and nc- detail pages', as
   assert.equal(ncDetail.episodes[1].server_name, '#Hà Nội (Vietsub)');
   assert.equal(ncDetail.episodes[1].server_data[0].link_m3u8, 'https://kk.example/index.m3u8');
 });
+
+test('kkphimService attaches KKPhim HLS directly via cleanSlug when origin names differ', async () => {
+  const kk = loadIsolatedKkphim({
+    vicdnStub: {
+      hasBilingualMatch: () => false,
+      getBilingualServer: async () => null,
+      getMovieDetail: async () => null,
+      searchViCdn: async () => [],
+      getCatalog: async () => ({ items: [] })
+    },
+    nguoncStub: {
+      getMovieDetail: async slug => slug === 'nc-sat-thu-vo-hinh' ? {
+        movie: {
+          slug: 'nc-sat-thu-vo-hinh',
+          original_slug: 'sat-thu-vo-hinh',
+          name: 'Sát Thủ Vô Hình',
+          origin_name: 'Contratiempo',
+          type: 'single',
+          year: 2017,
+          tmdb: { id: 411088, type: 'movie' }
+        },
+        episodes: [{ server_name: 'NC', server_data: [{ name: 'Full', slug: 'tap-full', link_embed: 'https://embed.streamc.xyz/embed.php?hash=demo', link_m3u8: '' }] }]
+      } : null,
+      getNguoncServers: async () => []
+    },
+    vodphimStub: null
+  });
+
+  kk.fetchJson = async endpoint => {
+    if (endpoint === '/phim/sat-thu-vo-hinh') {
+      return {
+        status: true,
+        movie: {
+          slug: 'sat-thu-vo-hinh',
+          name: 'Sát Thủ Vô Hình',
+          origin_name: 'The Invisible Guest',
+          type: 'single',
+          year: 2017,
+          tmdb: { id: '411088', type: 'movie' }
+        },
+        episodes: [{ server_name: 'Vietsub', server_data: [{ name: 'Full', slug: 'full', link_embed: 'https://kk.example/e', link_m3u8: 'https://s2.phim1280.tv/20231130/LtmZDF0i/index.m3u8' }] }]
+      };
+    }
+    throw new Error('Should not hit slow search endpoint when direct cleanSlug matches: ' + endpoint);
+  };
+
+  const detail = await kk.getMovieDetail('nc-sat-thu-vo-hinh');
+  assert.equal(detail.movie.slug, 'nc-sat-thu-vo-hinh');
+  assert.equal(detail.episodes.length, 2);
+  assert.equal(detail.episodes[1].server_name, 'Vietsub');
+  assert.equal(detail.episodes[1].server_data[0].link_m3u8, 'https://s2.phim1280.tv/20231130/LtmZDF0i/index.m3u8');
+});

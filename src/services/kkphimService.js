@@ -487,25 +487,36 @@ class KKPhimService {
 
   async attachKkphimServers(movie, episodes = []) {
     if (!movie || !Array.isArray(episodes)) return 0;
+    const toKkServers = (kkDetail) => (kkDetail?.episodes || []).map(s => ({
+      server_name: s.server_name || 'Server KKPhim (HLS 4K)',
+      server_data: (s.server_data || []).map(ep => ({
+        name: ep.name,
+        slug: ep.slug,
+        filename: ep.filename,
+        link_embed: ep.link_embed,
+        link_m3u8: ep.link_m3u8
+      }))
+    }));
     try {
+      const cleanSlug = String(movie.original_slug || movie.slug || '').replace(/^(?:nc|vp|tv|movie)-/i, '').trim();
+      if (cleanSlug) {
+        const directDetail = await this.fetchJson(`/phim/${encodeURIComponent(cleanSlug)}`, { timeout: 4500 }).catch(() => null);
+        if (directDetail?.movie && directDetail?.episodes?.length > 0 && isSameMovie(movie, directDetail.movie)) {
+          const kkServers = toKkServers(directDetail);
+          episodes.push(...kkServers);
+          return kkServers.length;
+        }
+      }
+
       const queries = [...new Set([movie.origin_name, movie.name].map(v => String(v || '').trim()).filter(Boolean))];
       for (const queryKey of queries) {
-        const kkRes = await this.fetchJson(`/v1/api/tim-kiem?keyword=${encodeURIComponent(queryKey)}&limit=8`, { timeout: 2500 }).catch(() => null);
+        const kkRes = await this.fetchJson(`/v1/api/tim-kiem?keyword=${encodeURIComponent(queryKey)}&limit=8`, { timeout: 4500 }).catch(() => null);
         const items = kkRes?.data?.items || [];
         const matchedItem = items.find(i => isCompatibleMovie(movie, i));
         if (matchedItem && matchedItem.slug) {
-          const kkDetail = await this.fetchJson(`/phim/${encodeURIComponent(matchedItem.slug)}`, { timeout: 3000 }).catch(() => null);
+          const kkDetail = await this.fetchJson(`/phim/${encodeURIComponent(matchedItem.slug)}`, { timeout: 4500 }).catch(() => null);
           if (kkDetail?.episodes?.length > 0) {
-            const kkServers = kkDetail.episodes.map(s => ({
-              server_name: s.server_name || 'Server KKPhim (HLS 4K)',
-              server_data: (s.server_data || []).map(ep => ({
-                name: ep.name,
-                slug: ep.slug,
-                filename: ep.filename,
-                link_embed: ep.link_embed,
-                link_m3u8: ep.link_m3u8
-              }))
-            }));
+            const kkServers = toKkServers(kkDetail);
             episodes.push(...kkServers);
             return kkServers.length;
           }
@@ -544,7 +555,8 @@ class KKPhimService {
           if (attached > 0) {
             console.log(`[NguonC+KKPhim] Attached ${attached} KKPhim server(s) to "${nguoncDirect.movie.name}"`);
           }
-          this.cache.set(cacheKey, nguoncDirect, config.CACHE_TTL.DETAIL);
+          const ttl = attached > 0 ? config.CACHE_TTL.DETAIL : Math.min(config.CACHE_TTL.DETAIL, 120000);
+          this.cache.set(cacheKey, nguoncDirect, ttl);
           return nguoncDirect;
         }
       }
@@ -564,7 +576,8 @@ class KKPhimService {
           if (attachedKk > 0) {
             console.log(`[VodPhim+KKPhim] Attached ${attachedKk} KKPhim HLS server(s) to "${vpDirect.movie.name}"`);
           }
-          this.cache.set(cacheKey, vpDirect, config.CACHE_TTL.DETAIL);
+          const ttl = attachedKk > 0 ? config.CACHE_TTL.DETAIL : Math.min(config.CACHE_TTL.DETAIL, 120000);
+          this.cache.set(cacheKey, vpDirect, ttl);
           return vpDirect;
         }
       }

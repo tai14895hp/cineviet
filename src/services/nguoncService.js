@@ -458,10 +458,14 @@ class NguonCService {
       (info.total_episodes && Number(info.total_episodes) > 1)
     );
 
+    const baseSlug = String(info.slug || cleanSlug).replace(/^nc-/i, '');
+    const publicSlug = String(slug).startsWith('nc-') ? `nc-${baseSlug}` : baseSlug;
+
     const movie = {
-      id: info.slug,
+      id: publicSlug,
       name: info.name,
-      slug: info.slug,
+      slug: publicSlug,
+      original_slug: baseSlug,
       origin_name: info.original_name || '',
       content: info.description ? info.description.replace(/<[^>]*>?/gm, '').trim() : '',
       raw_content: info.description || '',

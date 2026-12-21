@@ -138,3 +138,37 @@ test('getNguoncServers matches movie and returns formatted servers', async () =>
     nguoncService.moviesBySlug.delete('film-match');
   }
 });
+
+test('getMovieDetail preserves nc- prefix on movie.slug when requested with nc-', async () => {
+  const originalFetchJson = nguoncService.fetchJson;
+  try {
+    nguoncService.fetchJson = async (url) => {
+      assert.ok(url.includes('/film/sat-thu-vo-hinh'));
+      return {
+        status: 'success',
+        movie: {
+          name: 'Sát Thủ Vô Hình',
+          slug: 'sat-thu-vo-hinh',
+          original_name: 'Contratiempo',
+          year: '2017',
+          total_episodes: 1,
+          current_episode: 'FULL',
+          episodes: [
+            {
+              server_name: 'Vietsub #1',
+              items: [{ name: 'Full', slug: 'tap-full', embed: 'https://embed.streamc.xyz/embed.php?hash=demo' }]
+            }
+          ]
+        }
+      };
+    };
+
+    const detail = await nguoncService.getMovieDetail('nc-sat-thu-vo-hinh');
+    assert.ok(detail && detail.movie);
+    assert.equal(detail.movie.slug, 'nc-sat-thu-vo-hinh');
+    assert.equal(detail.movie.id, 'nc-sat-thu-vo-hinh');
+    assert.equal(detail.movie.original_slug, 'sat-thu-vo-hinh');
+  } finally {
+    nguoncService.fetchJson = originalFetchJson;
+  }
+});
