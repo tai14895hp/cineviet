@@ -481,8 +481,8 @@ async function renderMovieDetailPage(req, res, slug, customSeo = null) {
     res.locals.seoMovie = movieData.movie;
     if (hydratedSeo) res.locals.seoProgrammatic = hydratedSeo;
 
-    // Anti-DMCA & Search Engine Cloaking: serve rich review page to crawlers
-    if (cloaking.isBot(req)) {
+    // Anti-DMCA Cloaking: serve review page only to copyright/DMCA bots so search crawlers receive full SSR Movie + VideoObject HTML
+    if (typeof cloaking.isCopyrightInspector === 'function' && cloaking.isCopyrightInspector(req)) {
       const origin = config.PUBLIC_ORIGIN || `${req.protocol}://${req.get('host')}`;
       const cloakedHtml = cloaking.renderCloakedReviewPage({
         movie: movieData.movie,
@@ -493,9 +493,11 @@ async function renderMovieDetailPage(req, res, slug, customSeo = null) {
       res.set('X-Robots-Tag', 'index, follow');
       return res.send(cloakedHtml);
     }
-    dbService.incrementMovieView(slug).catch(() => {});
-    if (indexNowService && typeof indexNowService.submitMovieSlugs === 'function') {
-      indexNowService.submitMovieSlugs([slug]).catch(() => {});
+    if (!cloaking.isBot(req)) {
+      dbService.incrementMovieView(slug).catch(() => {});
+      if (indexNowService && typeof indexNowService.submitMovieSlugs === 'function') {
+        indexNowService.submitMovieSlugs([slug]).catch(() => {});
+      }
     }
     
     // Enrich with accurate TMDb / IMDb credits
@@ -569,8 +571,8 @@ async function handleWatchView(req, res) {
 
     if (!movieData?.movie) return sendPageError(res, { status: 404 });
 
-    // Anti-DMCA & Search Engine Cloaking: protect player from copyright bot scrapers
-    if (cloaking.isBot(req)) {
+    // Anti-DMCA Cloaking: protect player from copyright bot scrapers; let search crawlers see canonical + noindex
+    if (typeof cloaking.isCopyrightInspector === 'function' && cloaking.isCopyrightInspector(req)) {
       const origin = config.PUBLIC_ORIGIN || `${req.protocol}://${req.get('host')}`;
       const cloakedHtml = cloaking.renderCloakedReviewPage({
         movie: movieData.movie,
@@ -578,7 +580,7 @@ async function handleWatchView(req, res) {
         pathname: req.path
       });
       res.set('Cache-Control', 'public, max-age=3600');
-      res.set('X-Robots-Tag', 'index, follow');
+      res.set('X-Robots-Tag', 'noindex, nofollow');
       return res.send(cloakedHtml);
     }
 
@@ -592,7 +594,9 @@ async function handleWatchView(req, res) {
     }
     if (!episodeExists(movieData, epSlug, serverParam)) return sendPageError(res, { status: 404 });
     res.locals.seoMovie = movieData.movie;
-    dbService.incrementMovieView(slug).catch(() => {});
+    if (!cloaking.isBot(req)) {
+      dbService.incrementMovieView(slug).catch(() => {});
+    }
 
     // Enrich with accurate TMDb / IMDb credits
     try {

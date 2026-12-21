@@ -207,4 +207,41 @@ describe('Programmatic SEO & Routes', () => {
       server.close();
     }
   });
+
+  test('Googlebot receives full SSR Movie/VideoObject HTML on /phim/* & programmatic routes while DMCA bot receives cloaked review page', async () => {
+    const server = app.listen(0);
+    const port = server.address().port;
+    const googlebotUa = 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)';
+    const dmcaUa = 'MarkMonitor AntiPiracy Crawler 2.0';
+    try {
+      const botDetailRes = await fetch(`http://127.0.0.1:${port}/phim/100-ngay-lua-doi`, {
+        headers: { 'user-agent': googlebotUa }
+      });
+      assert.strictEqual(botDetailRes.status, 200);
+      const botDetailHtml = await botDetailRes.text();
+      assert.ok(botDetailHtml.includes('id="seo-rich-brief"'), 'Googlebot receives SEO rich brief on /phim/*');
+      assert.ok(botDetailHtml.includes('id="programmatic-seo-links"'), 'Googlebot receives internal links mesh on /phim/*');
+      assert.ok(botDetailHtml.includes('"@type":"VideoObject"'), 'Googlebot receives VideoObject schema on /phim/*');
+      assert.ok(botDetailHtml.includes('"@type":"BreadcrumbList"'), 'Googlebot receives BreadcrumbList schema on /phim/*');
+      assert.ok(!botDetailHtml.includes('"@type": "Article"'), 'Googlebot no longer gets stripped Article cloaked shell');
+
+      const botProgRes = await fetch(`http://127.0.0.1:${port}/100-ngay-lua-doi-vietsub`, {
+        headers: { 'user-agent': googlebotUa }
+      });
+      assert.strictEqual(botProgRes.status, 200);
+      const botProgHtml = await botProgRes.text();
+      assert.ok(botProgHtml.includes('id="seo-rich-brief"'), 'Googlebot receives SEO rich brief on programmatic route');
+      assert.ok(botProgHtml.includes('"@type":"VideoObject"'), 'Googlebot receives VideoObject on programmatic route');
+
+      const dmcaDetailRes = await fetch(`http://127.0.0.1:${port}/phim/100-ngay-lua-doi`, {
+        headers: { 'user-agent': dmcaUa }
+      });
+      assert.strictEqual(dmcaDetailRes.status, 200);
+      const dmcaDetailHtml = await dmcaDetailRes.text();
+      assert.ok(dmcaDetailHtml.includes('Thông Tin Tác Phẩm & Đội Ngũ Sản Xuất'), 'DMCA bot still gets cloaked review page');
+      assert.ok(!dmcaDetailHtml.includes('link_m3u8'), 'DMCA bot never receives stream links');
+    } finally {
+      server.close();
+    }
+  });
 });
