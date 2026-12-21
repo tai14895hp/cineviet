@@ -184,4 +184,27 @@ describe('Programmatic SEO & Routes', () => {
       server.close();
     }
   });
+
+  test('Person routes emit noindex,follow without double-encoding canonical, and /nam 301-redirects', async () => {
+    const server = app.listen(0);
+    const port = server.address().port;
+    try {
+      const baseRes = await fetch(`http://127.0.0.1:${port}/dien-vien`);
+      assert.strictEqual(baseRes.status, 200);
+      assert.strictEqual(baseRes.headers.get('x-robots-tag'), 'noindex, follow');
+
+      const personRes = await fetch(`http://127.0.0.1:${port}/dien-vien/%EC%9E%A5%EC%9A%B0%EC%98%81`);
+      assert.strictEqual(personRes.status, 200);
+      assert.strictEqual(personRes.headers.get('x-robots-tag'), 'noindex, follow');
+      const personHtml = await personRes.text();
+      assert.ok(personHtml.includes('<link rel="canonical" href="https://cineviet.live/dien-vien/%EC%9E%A5%EC%9A%B0%EC%98%81">'));
+      assert.ok(!personHtml.includes('%25EC'));
+
+      const namRes = await fetch(`http://127.0.0.1:${port}/nam`, { redirect: 'manual' });
+      assert.strictEqual(namRes.status, 301);
+      assert.strictEqual(namRes.headers.get('location'), '/kham-pha');
+    } finally {
+      server.close();
+    }
+  });
 });

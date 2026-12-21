@@ -629,6 +629,7 @@ router.get('/the-loai', (req, res) => res.redirect('/kham-pha'));
 router.get('/the-loai/:slug', (req, res) => res.redirect(`/kham-pha?category=${req.params.slug}`));
 router.get('/quoc-gia', (req, res) => res.redirect('/kham-pha'));
 router.get('/quoc-gia/:slug', (req, res) => res.redirect(`/kham-pha?country=${req.params.slug}`));
+router.get('/nam', (req, res) => res.redirect(301, '/kham-pha'));
 router.get('/bang-xep-hang', (req, res) => res.redirect('/#bang-xep-hang'));
 
 // Public information pages are static and available in every device/view mode.

@@ -118,20 +118,23 @@ function metadata(req, movie, origin, programmatic = null, itemList = null) {
   const detail = /^\/phim\/[^/]+$/.test(pathname) || Boolean(programmatic && movie) || shortDetail;
   const watch = pathname.startsWith('/xem-phim/');
   const personMatch = pathname.match(/^\/(?:dien-vien|dao-dien|nghe-si)\/([^/]+)$/);
+  const personRoute = pathname === '/dien-vien' || pathname === '/dao-dien' || pathname === '/nghe-si' || Boolean(personMatch);
   const privatePage = /^\/(?:auth|dang-nhap|dang-ky|admin|quan-tri|operations|tai-khoan|danh-sach|tu-phim|tv(?:\/|$)|tv-auth)/.test(pathname);
   const query = req.query || {};
-  const index = Boolean(definition || detail || programmatic) && !privatePage && !watch && !['keyword', 'q', 'page', 'sort', 'category', 'country', 'year', 'format', 'type'].some(key => query[key]);
+  const index = Boolean(definition || detail || programmatic) && !personRoute && !privatePage && !watch && !['keyword', 'q', 'page', 'sort', 'category', 'country', 'year', 'format', 'type'].some(key => query[key]);
 
   let [title, description] = definition || ['CineViet', 'Khám phá phim và trải nghiệm xem trên CineViet.'];
   let canonical = definition || detail ? pathname : null;
 
   if (personMatch && !definition) {
-    const personName = formatPersonSlug(personMatch[1]);
+    let rawSlug = personMatch[1];
+    try { rawSlug = decodeURIComponent(personMatch[1]); } catch (_) {}
+    const personName = formatPersonSlug(rawSlug);
     if (personName) {
       title = `${personName} — Tiểu sử & Phim tham gia | CineViet`;
       description = `Thông tin tiểu sử và danh sách các bộ phim có sự tham gia của ${personName} trên CineViet.`;
     }
-    canonical = `/dien-vien/${encodeURIComponent(personMatch[1])}`;
+    canonical = `/dien-vien/${encodeURIComponent(rawSlug)}`;
   }
 
   if (programmatic) {

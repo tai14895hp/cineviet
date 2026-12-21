@@ -154,7 +154,7 @@ function renderCastAndCrewComponent(movie) {
           const fallback = `https://ui-avatars.com/api/?name=${encodeURIComponent(d.name)}&background=1d1f29&color=f59e0b&size=256&bold=true`;
           const avatarUrl = d.avatar || fallback;
           return `
-            <a href="${getPersonUrl(d.name, true)}" class="group flex flex-col items-center gap-2 shrink-0 text-center w-24 sm:w-28 p-2 rounded-xl hover:bg-surface-container/60 transition-all cursor-pointer" title="Đạo diễn: ${d.name}">
+            <a href="${getPersonUrl(d.name, true)}" rel="nofollow" class="group flex flex-col items-center gap-2 shrink-0 text-center w-24 sm:w-28 p-2 rounded-xl hover:bg-surface-container/60 transition-all cursor-pointer" title="Đạo diễn: ${d.name}">
               <div class="relative w-18 h-18 sm:w-20 sm:h-20 rounded-full overflow-hidden p-0.5 ring-2 ring-amber-500/80 bg-surface-container shadow-lg group-hover:scale-105 group-hover:ring-amber-400 group-hover:shadow-[0_0_20px_rgba(245,158,11,0.4)] transition-all duration-300">
                 <img src="${avatarUrl}" alt="${d.name}" class="w-full h-full object-cover rounded-full" loading="lazy" onerror="this.onerror=null;this.src='${fallback}';" />
                 <span class="absolute bottom-0 inset-x-0 bg-amber-500/90 text-black text-[9px] font-black uppercase tracking-wider py-0.5 text-center">Đạo Diễn</span>
@@ -171,7 +171,7 @@ function renderCastAndCrewComponent(movie) {
           const fallback = `https://ui-avatars.com/api/?name=${encodeURIComponent(a.name)}&background=1d1f29&color=e50914&size=256&bold=true`;
           const avatarUrl = a.avatar || fallback;
           return `
-            <a href="${getPersonUrl(a.name, false)}" class="group flex flex-col items-center gap-2 shrink-0 text-center w-24 sm:w-28 p-2 rounded-xl hover:bg-surface-container/60 transition-all cursor-pointer" title="Diễn viên: ${a.name} (${a.character || 'Diễn viên'})">
+            <a href="${getPersonUrl(a.name, false)}" rel="nofollow" class="group flex flex-col items-center gap-2 shrink-0 text-center w-24 sm:w-28 p-2 rounded-xl hover:bg-surface-container/60 transition-all cursor-pointer" title="Diễn viên: ${a.name} (${a.character || 'Diễn viên'})">
               <div class="relative w-18 h-18 sm:w-20 sm:h-20 rounded-full overflow-hidden p-0.5 ring-2 ring-white/20 bg-surface-container shadow-lg group-hover:scale-105 group-hover:ring-primary-container group-hover:shadow-[0_0_20px_rgba(229,9,20,0.5)] transition-all duration-300">
                 <img src="${avatarUrl}" alt="${a.name}" class="w-full h-full object-cover rounded-full" loading="lazy" onerror="this.onerror=null;this.src='${fallback}';" />
               </div>
