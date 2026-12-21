@@ -468,8 +468,38 @@ router.get('/kham-pha', async (req, res, next) => {
   }
 });
 
+const DETAIL_SSR_CACHE_MAX = 250;
+const DETAIL_SSR_CACHE_TTL_MS = 300000;
+const detailSsrCache = new Map();
+
 async function renderMovieDetailPage(req, res, slug, customSeo = null) {
   try {
+    const isCopyrightBot = typeof cloaking.isCopyrightInspector === 'function' && cloaking.isCopyrightInspector(req);
+    const isGuestRequest = !req.cookies?.token && !req.headers?.authorization;
+    const settings = await dbService.getSettings().catch(() => ({}));
+    const adsSignature = JSON.stringify(settings?.advertising?.ads || settings?.banner_config?.ads || []);
+    const detailCacheKey = `${customSeo?.url_slug || ''}|${slug}|${adsSignature}`;
+
+    if (!isCopyrightBot && isGuestRequest) {
+      const cached = detailSsrCache.get(detailCacheKey);
+      if (cached && cached.expiresAt > Date.now()) {
+        detailSsrCache.delete(detailCacheKey);
+        detailSsrCache.set(detailCacheKey, cached);
+        res.locals.seoMovie = cached.seoMovie;
+        if (cached.seoProgrammatic) res.locals.seoProgrammatic = cached.seoProgrammatic;
+        if (!cloaking.isBot(req)) {
+          dbService.incrementMovieView(slug).catch(() => {});
+          if (indexNowService && typeof indexNowService.submitMovieSlugs === 'function') {
+            indexNowService.submitMovieSlugs([slug]).catch(() => {});
+          }
+        }
+        res.set('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
+        res.set('X-SSR-Cache', 'HIT');
+        return res.send(cached.html);
+      }
+      if (cached) detailSsrCache.delete(detailCacheKey);
+    }
+
     const rawHtml = await readPublicHtml('chi-tiet.html');
     // Invalid slugs must not create view counters.
     const movieData = await kkphimService.getMovieDetail(slug);
@@ -482,7 +512,7 @@ async function renderMovieDetailPage(req, res, slug, customSeo = null) {
     if (hydratedSeo) res.locals.seoProgrammatic = hydratedSeo;
 
     // Anti-DMCA Cloaking: serve review page only to copyright/DMCA bots so search crawlers receive full SSR Movie + VideoObject HTML
-    if (typeof cloaking.isCopyrightInspector === 'function' && cloaking.isCopyrightInspector(req)) {
+    if (isCopyrightBot) {
       const origin = config.PUBLIC_ORIGIN || `${req.protocol}://${req.get('host')}`;
       const cloakedHtml = cloaking.renderCloakedReviewPage({
         movie: movieData.movie,
@@ -533,8 +563,25 @@ async function renderMovieDetailPage(req, res, slug, customSeo = null) {
       const combined = [richBrief, linksBlock].filter(Boolean).join('\n');
       if (combined) rendered = rendered.replace(/<\/main>/i, `${combined}\n</main>`);
     }
-    res.set('Cache-Control', 'private, no-cache');
-    res.send(bannerService.decorate(rendered, await dbService.getSettings()));
+    const decoratedHtml = bannerService.decorate(rendered, settings);
+    if (isGuestRequest) {
+      if (detailSsrCache.size >= DETAIL_SSR_CACHE_MAX) {
+        const oldestKey = detailSsrCache.keys().next().value;
+        if (oldestKey !== undefined) detailSsrCache.delete(oldestKey);
+      }
+      detailSsrCache.set(detailCacheKey, {
+        html: decoratedHtml,
+        seoMovie: movieData.movie,
+        seoProgrammatic: hydratedSeo || null,
+        expiresAt: Date.now() + DETAIL_SSR_CACHE_TTL_MS
+      });
+      res.set('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
+      res.set('X-SSR-Cache', 'MISS');
+    } else {
+      res.set('Cache-Control', 'private, no-cache');
+      res.set('X-SSR-Cache', 'BYPASS');
+    }
+    res.send(decoratedHtml);
   } catch (err) {
     console.error('Error rendering detail view:', err);
     sendPageError(res, err);
@@ -793,7 +840,7 @@ async function renderTopGenrePage(req, res, entry) {
       shell = bannerService.decorate(shell, settings);
     } catch (_) {}
 
-    res.set('Cache-Control', 'public, max-age=600');
+    res.set('Cache-Control', 'public, max-age=600, stale-while-revalidate=1200');
     return res.send(shell);
   } catch (err) {
     console.error('Error rendering top-genre view:', err);

@@ -240,6 +240,25 @@ describe('Programmatic SEO & Routes', () => {
       const dmcaDetailHtml = await dmcaDetailRes.text();
       assert.ok(dmcaDetailHtml.includes('Thông Tin Tác Phẩm & Đội Ngũ Sản Xuất'), 'DMCA bot still gets cloaked review page');
       assert.ok(!dmcaDetailHtml.includes('link_m3u8'), 'DMCA bot never receives stream links');
+
+      // Second Googlebot hit on /phim/100-ngay-lua-doi should serve public cache + X-SSR-Cache: HIT without leaking DMCA template
+      const cachedBotRes = await fetch(`http://127.0.0.1:${port}/phim/100-ngay-lua-doi`, {
+        headers: { 'user-agent': googlebotUa }
+      });
+      assert.strictEqual(cachedBotRes.status, 200);
+      assert.strictEqual(cachedBotRes.headers.get('cache-control'), 'public, max-age=300, stale-while-revalidate=600');
+      assert.strictEqual(cachedBotRes.headers.get('x-ssr-cache'), 'HIT');
+      const cachedBotHtml = await cachedBotRes.text();
+      assert.ok(cachedBotHtml.includes('"@type":"VideoObject"'));
+      assert.ok(!cachedBotHtml.includes('"@type": "Article"'));
+
+      // Logged-in users bypass public detail cache and stay private, no-cache
+      const authRes = await fetch(`http://127.0.0.1:${port}/phim/100-ngay-lua-doi`, {
+        headers: { cookie: 'token=dummy-jwt-token' }
+      });
+      assert.strictEqual(authRes.status, 200);
+      assert.strictEqual(authRes.headers.get('cache-control'), 'private, no-cache');
+      assert.strictEqual(authRes.headers.get('x-ssr-cache'), 'BYPASS');
     } finally {
       server.close();
     }
