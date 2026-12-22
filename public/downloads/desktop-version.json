@@ -1,7 +1,7 @@
 {
-  "version": "1.0.15",
-  "build": 16,
-  "notes": "• Cập nhật phiên bản v1.0.15 (Build 16) đồng bộ toàn bộ nền tảng Android, iOS, Android TV, LG webOS TV và Desktop Windows/macOS/Linux\n• Giữ đăng nhập liên tục qua mọi lần thoát app và tích hợp Shopee Affiliate Seeder trên iOS/Android",
+  "version": "1.0.18",
+  "build": 19,
+  "notes": "• Cập nhật phiên bản v1.0.18 (Build 19) đồng bộ toàn bộ nền tảng Android, iOS, Android TV, LG webOS TV và Desktop Windows/macOS/Linux\n• Sửa lỗi Cloudflare chặn WebView embed (streamc.xyz / NguonC) trên Android TV bằng Referer và User-Agent chuẩn thiết bị",
   "windows_url": "https://cineviet.live/downloads/CineViet-Desktop-Setup-Windows-x64.exe",
   "macos_url": "https://cineviet.live/downloads/CineViet-Desktop-macOS.dmg",
   "linux_url": "https://cineviet.live/downloads/CineViet-Desktop-Linux-x64.AppImage"

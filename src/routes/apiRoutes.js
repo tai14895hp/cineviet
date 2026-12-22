@@ -83,6 +83,16 @@ router.use(validateMutation);
 
 router.use('/admin', adminAudit);
 
+router.get('/admin/seo-studio', (req, res) => {
+  try {
+    const data = require('../services/seoStudio').report(require('../services/programmaticService'), config.PUBLIC_DIR);
+    res.json({status: true, data});
+  } catch (err) {
+    console.error('[SEO Studio]', err.message);
+    res.status(503).json({status:false, message:'Không đọc được kế hoạch hoặc sitemap SEO.'});
+  }
+});
+
 router.use(operationsRoutes);
 
 router.use(require('./followRoutes'));
@@ -2792,11 +2802,11 @@ router.post('/admin/aff-seed/import', async (req, res) => {
 
 const defaultAppUpdate = {
   enabled: true,
-  latest_version: '1.0.17',
-  latest_build: 18,
+  latest_version: '1.0.18',
+  latest_build: 19,
   force_update: false,
-  title: 'Bản Cập Nhật CineViet 1.0.17 (Build 18)',
-  release_notes: '• Cập nhật phiên bản v1.0.17 (Build 18) cho Android TV, Mobile iOS/Android\n• Android TV hỗ trợ phát trực tiếp cả nguồn link embed (VodPhim, NguonC) qua WebView fallback + ghép sẵn server HLS KKPhim',
+  title: 'Bản Cập Nhật CineViet 1.0.18 (Build 19)',
+  release_notes: '• Cập nhật phiên bản v1.0.18 (Build 19) đồng bộ cho Android, iOS, Android TV, LG webOS TV và Desktop Windows/macOS/Linux\n• Sửa lỗi Cloudflare chặn trình phát Web embed (streamc.xyz / NguonC) trên Android TV',
 
   apk_mobile_url: '/downloads/CineViet-Mobile-release.apk',
 

@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Message
 import android.view.KeyEvent
 import android.view.WindowManager
+import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -1511,15 +1512,33 @@ private val TRUSTED_EMBED_HOST_SUFFIXES = listOf(
     "kkphimplayer",
     "nguonc.com",
     "streamc.xyz",
+    "vicdn.cc",
     "vodphim",
     "playembed",
     "opstream",
     "hydrax",
+    "cloudflare.com",
+    "challenges.cloudflare.com",
+    "jwpcdn.com",
+    "byteark.com",
+    "akamaized.net",
+    "googleapis.com",
+    "gstatic.com",
     "vimeo.com",
     "dailymotion.com",
     "youtube.com",
     "youtube-nocookie.com"
 )
+
+private fun buildEmbedHeaders(embedUrl: String): Map<String, String> {
+    val lower = embedUrl.lowercase(Locale.US)
+    val referer = when {
+        lower.contains("streamc.xyz") || lower.contains("nguonc.com") -> "https://phim.nguonc.com/"
+        lower.contains("playembed.vip") || lower.contains("vodphim.com") -> "https://vodphim.com/"
+        else -> "https://cineviet.live/"
+    }
+    return mapOf("Referer" to referer)
+}
 
 private fun isTrustedEmbedHost(host: String): Boolean {
     val clean = host.lowercase(Locale.US)
@@ -1582,6 +1601,17 @@ private fun TvEmbedWebPlayer(
                         latestCallbacks.value.second(posMs, durMs, playing)
                     }
                 }
+
+                @JavascriptInterface
+                fun onBlocked(host: String?) {
+                    val targetHost = host?.takeIf { it.isNotBlank() } ?: initialHost.ifBlank { "nguồn phát" }
+                    webView.post {
+                        latestCallbacks.value.first(false)
+                        latestCallbacks.value.third(
+                            "Nguồn phát Web ($targetHost) đang chặn truy cập từ thiết bị hoặc mạng hiện tại. Vui lòng chọn server hoặc tập khác."
+                        )
+                    }
+                }
             }
 
             webView = WebView(ctx).apply {
@@ -1611,7 +1641,18 @@ private fun TvEmbedWebPlayer(
                     setSupportMultipleWindows(true)
                     javaScriptCanOpenWindowsAutomatically = false
                     mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                    userAgentString = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+                    // Keep the device's real Android Chrome WebView UA (strip only the "; wv" WebView marker)
+                    // so TLS/JA3 fingerprint matches navigator/UA and avoids Cloudflare WAF blocks.
+                    val defaultUa = userAgentString ?: ""
+                    if (defaultUa.isNotBlank()) {
+                        userAgentString = defaultUa.replace("; wv)", ")").replace("; wv;", ";")
+                    }
+                }
+
+                runCatching {
+                    val cookieManager = CookieManager.getInstance()
+                    cookieManager.setAcceptCookie(true)
+                    cookieManager.setAcceptThirdPartyCookies(this, true)
                 }
 
                 addJavascriptInterface(bridge, "CineVietTvBridge")
@@ -1632,6 +1673,7 @@ private fun TvEmbedWebPlayer(
                         view: WebView?,
                         request: WebResourceRequest?
                     ): Boolean {
+                        if (request?.isForMainFrame == false) return false
                         val uri = request?.url ?: return true
                         return !isAllowedEmbedNavigation(uri, initialHost)
                     }
@@ -1643,6 +1685,18 @@ private fun TvEmbedWebPlayer(
                         view?.evaluateJavascript(
                             """
                             (function() {
+                              var bodyText = (document.body && document.body.innerText) || '';
+                              var titleText = document.title || '';
+                              if (
+                                bodyText.indexOf('Sorry, you have been blocked') !== -1 ||
+                                bodyText.indexOf('You are unable to access') !== -1 ||
+                                titleText.indexOf('Attention Required!') !== -1
+                              ) {
+                                if (window.CineVietTvBridge && window.CineVietTvBridge.onBlocked) {
+                                  window.CineVietTvBridge.onBlocked(location.hostname || '');
+                                }
+                                return;
+                              }
                               if (window.__cinevietTvInstalled) return;
                               window.__cinevietTvInstalled = true;
                               var initialSeek = $seekInit;
@@ -1704,7 +1758,7 @@ private fun TvEmbedWebPlayer(
                 }
 
                 loadedUrl = embedUrl
-                loadUrl(embedUrl)
+                loadUrl(embedUrl, buildEmbedHeaders(embedUrl))
             }
             onWebViewReady(webView)
             webView
@@ -1729,7 +1783,7 @@ private fun TvEmbedWebPlayer(
             if (loadedUrl != embedUrl) {
                 loadedUrl = embedUrl
                 onLoadingChanged(true)
-                webView.loadUrl(embedUrl)
+                webView.loadUrl(embedUrl, buildEmbedHeaders(embedUrl))
             }
         },
         onRelease = { webView ->

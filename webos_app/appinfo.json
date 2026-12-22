@@ -1,6 +1,6 @@
 {
   "id": "live.cineviet.webos",
-  "version": "1.0.17",
+  "version": "1.0.18",
   "vendor": "CineViet",
   "type": "web",
   "main": "index.html",
