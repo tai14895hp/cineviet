@@ -585,7 +585,7 @@ async function renderMovieDetailPage(req, res, slug, customSeo = null) {
     }
     res.send(decoratedHtml);
   } catch (err) {
-    console.error('Error rendering detail view:', err);
+    if (err?.status !== 404) console.error('Error rendering detail view:', err.message || err);
     sendPageError(res, err);
   }
 }
@@ -664,7 +664,7 @@ async function handleWatchView(req, res) {
     res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
     res.send(await decorateWatch(rendered));
   } catch (err) {
-    console.error('Error rendering watch view:', err);
+    if (err?.status !== 404) console.error('Error rendering watch view:', err.message || err);
     sendPageError(res, err);
   }
 }

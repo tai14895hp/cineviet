@@ -753,7 +753,9 @@ class KKPhimService {
       this.cache.set(cacheKey, result, config.CACHE_TTL.DETAIL);
       return result;
     } catch (err) {
-      console.error(`Error in getMovieDetail for ${slug}:`, err);
+      if (err?.status !== 404) {
+        console.error(`Error in getMovieDetail for ${slug}:`, err.message || err);
+      }
       throw err;
     }
   }

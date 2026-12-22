@@ -77,10 +77,15 @@ class ViCDNService {
     this.totalPages = 63;
     this.isInitialized = false;
 
-    // Start background sync
-    this.init().catch(err => {
-      console.warn('[ViCDN] Initial sync warning:', err.message);
-    });
+    // Start background sync after server port opens so boot stays fast
+    if (!process.env.NODE_TEST_CONTEXT && process.env.NODE_ENV !== 'test') {
+      const initTimer = setTimeout(() => {
+        this.init().catch(err => {
+          console.warn('[ViCDN] Initial sync warning:', err.message);
+        });
+      }, 5000);
+      if (initTimer && initTimer.unref) initTimer.unref();
+    }
 
     // Refresh every 30 minutes
     const syncTimer = setInterval(() => {
