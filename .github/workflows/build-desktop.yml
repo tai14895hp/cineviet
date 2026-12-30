@@ -28,7 +28,7 @@ jobs:
             os: windows-latest
             artifact_name: desktop-windows
           - label: macOS
-            os: macos-15-intel
+            os: macos-latest
             artifact_name: desktop-macos
           - label: Linux x64
             os: ubuntu-22.04
@@ -63,6 +63,10 @@ jobs:
           sudo dpkg --configure -a || true
           for attempt in 1 2 3; do
             echo "apt attempt $attempt..."
+            if [ "$attempt" -gt 1 ]; then
+              sudo apt-get clean || true
+              sudo rm -rf /var/lib/apt/lists/* || true
+            fi
             if sudo DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get update -o Acquire::Retries=3 < /dev/null && \
                sudo DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get install -y --no-install-recommends --fix-missing \
                  -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" \
@@ -148,7 +152,7 @@ jobs:
     name: Publish Desktop Installers to GitHub Release
     needs: [build-desktop]
     runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    if: always() && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
     steps:
       - uses: actions/checkout@v4
 
