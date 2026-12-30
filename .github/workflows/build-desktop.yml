@@ -47,37 +47,53 @@ jobs:
 
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
-        timeout-minutes: 10
+        timeout-minutes: 20
         run: |
+          set -euo pipefail
           if [ -f /etc/needrestart/needrestart.conf ]; then
             sudo sed -i "s/^#\{0,1\}\$nrconf{restart} = .*/\$nrconf{restart} = 'a';/" /etc/needrestart/needrestart.conf || true
           fi
-          sudo DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get update < /dev/null
-          sudo DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get install -y --no-install-recommends \
-            -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" \
-            libwebkit2gtk-4.1-dev \
-            build-essential \
-            curl \
-            wget \
-            file \
-            patchelf \
-            xdg-utils \
-            libxdo-dev \
-            libssl-dev \
-            pkg-config \
-            libayatana-appindicator3-dev \
-            librsvg2-dev \
-            gstreamer1.0-plugins-base \
-            gstreamer1.0-plugins-good \
-            gstreamer1.0-plugins-bad \
-            gstreamer1.0-plugins-ugly \
-            gstreamer1.0-libav \
-            gstreamer1.0-tools \
-            gstreamer1.0-x \
-            gstreamer1.0-alsa \
-            gstreamer1.0-gl \
-            gstreamer1.0-gtk3 \
-            gstreamer1.0-pulseaudio < /dev/null
+          for i in 1 2 3; do
+            if sudo fuser /var/lib/dpkg/lock-frontend >/dev/null 2>&1 || sudo fuser /var/lib/apt/lists/lock >/dev/null 2>&1; then
+              sleep 5
+            else
+              break
+            fi
+          done
+          sudo dpkg --configure -a || true
+          for attempt in 1 2 3; do
+            echo "apt attempt $attempt..."
+            if sudo DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get update -o Acquire::Retries=3 < /dev/null && \
+               sudo DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get install -y --no-install-recommends --fix-missing \
+                 -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" \
+                 libwebkit2gtk-4.1-dev \
+                 build-essential \
+                 curl \
+                 wget \
+                 file \
+                 patchelf \
+                 xdg-utils \
+                 libxdo-dev \
+                 libssl-dev \
+                 pkg-config \
+                 libayatana-appindicator3-dev \
+                 librsvg2-dev \
+                 gstreamer1.0-plugins-base \
+                 gstreamer1.0-plugins-good \
+                 gstreamer1.0-plugins-bad \
+                 gstreamer1.0-plugins-ugly \
+                 gstreamer1.0-libav \
+                 gstreamer1.0-tools \
+                 gstreamer1.0-x \
+                 gstreamer1.0-alsa \
+                 gstreamer1.0-gl \
+                 gstreamer1.0-gtk3 \
+                 gstreamer1.0-pulseaudio < /dev/null; then
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1
 
       - name: Run Rust unit tests
         working-directory: desktop_app
