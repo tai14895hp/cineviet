@@ -922,14 +922,21 @@ document.addEventListener('DOMContentLoaded', async () => {
         const score = c.rating == null ? 0 : Math.min(5, Math.max(0, Number(c.rating) || 0));
         const replies = c.replies || [];
 
+        const tierCls = window.CineVietAvatarFrame?.tierFor
+          ? `cv-comment-banner-card cv-banner-tier-${window.CineVietAvatarFrame.tierFor(c.user_role, c.user_rank)}`
+          : '';
         return `
-        <div class="p-space-md rounded-2xl bg-surface-container-low transition-all border border-white/5 shadow-sm space-y-3" id="comment-card-${escapeHtml(c.id)}">
+        <div class="p-space-md rounded-2xl bg-surface-container-low transition-all border border-white/5 shadow-sm space-y-3 ${tierCls}" id="comment-card-${escapeHtml(c.id)}">
           <div class="flex items-start justify-between gap-space-sm">
             <div class="flex items-center gap-3">
-              <img data-avatar-user="${escapeHtml(c.user_id || '')}" class="w-10 h-10 rounded-full object-cover shrink-0 ring-1 ring-white/10" src="${escapeHtml(safeUrl(c.user_avatar || '/images/avatar-default.svg'))}" alt="${escapeHtml(c.user_name)}" />
+              ${window.CineVietAvatarFrame
+                ? window.CineVietAvatarFrame.html(c.user_avatar || '/images/avatar-default.svg', c.user_name, 'w-10 h-10 rounded-full object-cover shrink-0', c.user_role, c.user_rank, 'md', `data-avatar-user="${escapeHtml(c.user_id || '')}"`)
+                : `<img data-avatar-user="${escapeHtml(c.user_id || '')}" class="w-10 h-10 rounded-full object-cover shrink-0 ring-1 ring-white/10" src="${escapeHtml(safeUrl(c.user_avatar || '/images/avatar-default.svg'))}" alt="${escapeHtml(c.user_name)}" />`}
               <div>
                 <div class="flex items-center gap-2 flex-wrap">
-                  <span class="font-label-lg text-label-lg text-on-surface font-semibold">${escapeHtml(c.user_name)}</span>
+                  ${window.CineVietAvatarFrame?.nameHtml
+                    ? window.CineVietAvatarFrame.nameHtml(c.user_name, c.user_role, c.user_rank, 'font-label-lg text-label-lg font-semibold')
+                    : `<span class="font-label-lg text-label-lg text-on-surface font-semibold">${escapeHtml(c.user_name)}</span>`}
                   ${window.CineVietRankBadge
                     ? window.CineVietRankBadge.html(c.user_role, c.user_rank, c.is_vip)
                     : `<span class="px-2 py-0.5 rounded-full bg-surface-container-highest text-secondary-fixed font-label-badge text-[10px] font-bold">${c.user_role === 'admin' ? 'Quản trị viên' : 'Thành viên'}</span>`}
@@ -952,10 +959,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                 <span class="flex items-center gap-1.5"><span class="material-symbols-outlined text-[16px]">visibility_off</span> Cảnh báo: Bình luận có chứa chi tiết Spoil phim</span>
                 <button type="button" class="btn-toggle-spoiler text-xs text-primary underline cursor-pointer hover:brightness-125">Bấm để xem</button>
               </div>
-              <p class="spoiler-body text-body-md font-body-md text-on-surface filter blur-[5px] select-none transition-all duration-300 leading-relaxed">${escapeHtml(c.content)}</p>
+              <p class="spoiler-body text-body-md font-body-md text-on-surface filter blur-[5px] select-none transition-all duration-300 leading-relaxed">${window.CommentEmojiPicker?.renderRichText ? window.CommentEmojiPicker.renderRichText(c.content, escapeHtml) : escapeHtml(c.content)}</p>
             </div>
           ` : `
-            <p class="text-body-md font-body-md text-on-surface leading-relaxed">${escapeHtml(c.content)}</p>
+            <p class="text-body-md font-body-md text-on-surface leading-relaxed">${window.CommentEmojiPicker?.renderRichText ? window.CommentEmojiPicker.renderRichText(c.content, escapeHtml) : escapeHtml(c.content)}</p>
           `}
 
           <!-- Actions Bar -->
@@ -996,7 +1003,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                       <span class="text-[11px] text-on-surface-variant">${formatRelativeTime(r.created_at)}</span>
                     </div>
                   </div>
-                  <p class="text-xs text-on-surface-variant pl-8 leading-relaxed">${escapeHtml(r.content)}</p>
+                  <p class="text-xs text-on-surface-variant pl-8 leading-relaxed">${window.CommentEmojiPicker?.renderRichText ? window.CommentEmojiPicker.renderRichText(r.content, escapeHtml) : escapeHtml(r.content)}</p>
                 </div>
               `).join('')}
             </div>
@@ -1005,6 +1012,16 @@ document.addEventListener('DOMContentLoaded', async () => {
       `;
       }).join('');
       window.CommentThreads?.protect(commentListContainer, comments, 'comment-card-');
+      if (window.location.hash && window.location.hash.startsWith('#comment-card-')) {
+        const targetCard = document.getElementById(window.location.hash.slice(1));
+        if (targetCard) {
+          setTimeout(() => {
+            targetCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            targetCard.style.boxShadow = '0 0 0 2px rgba(251, 191, 36, 0.85), 0 0 24px rgba(251, 191, 36, 0.35)';
+            setTimeout(() => { targetCard.style.boxShadow = ''; }, 2600);
+          }, 120);
+        }
+      }
 
       // Wire up Spoiler Toggles
       commentListContainer.querySelectorAll('.btn-toggle-spoiler').forEach(btn => {

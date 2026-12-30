@@ -273,6 +273,14 @@ try {
       if (panel.hidden) return;
       panel.classList.toggle('player-embed-help', state === 'embed-help');
       panel.dataset.state = state;
+      if (state === 'loading') {
+        const loader = document.createElement('div');
+        loader.className = 'cv-tet-player-loader';
+        loader.innerHTML =
+          '<img src="/images/tet/loading-tet-2027.png?v=2" alt="Đang tải phim Tết 2027" class="cv-tet-loading-mascot" />' +
+          '<div class="cv-loading-reel cv-loading-reel--sm"></div>';
+        panel.appendChild(loader);
+      }
       const text = document.createElement('p');
       text.textContent = message || 'Đang tải…';
       panel.appendChild(text);

@@ -30,7 +30,21 @@ document.addEventListener('DOMContentLoaded', async () => {
     const nameEl = document.getElementById('admin-header-name');
     const avatarEl = document.getElementById('admin-header-avatar');
     if (nameEl) nameEl.innerText = currentUser.name || 'Admin';
-    if (avatarEl && currentUser.avatar) avatarEl.src = safeUrl(currentUser.avatar);
+    if (avatarEl && currentUser.avatar) {
+      avatarEl.src = safeUrl(currentUser.avatar);
+      const wrap = document.createElement('span');
+      const tier = currentUser.role === 'admin' ? 'admin' : 'bronze';
+      wrap.className = `cv-avatar-framed cv-avatar-framed--sm cv-avatar-tier-${tier}`;
+      avatarEl.parentNode.insertBefore(wrap, avatarEl);
+      avatarEl.classList.add('cv-avatar-core');
+      wrap.appendChild(avatarEl);
+      const frame = document.createElement('img');
+      frame.className = 'cv-avatar-frame-img';
+      frame.src = `/images/tet/frames/${tier}.png`;
+      frame.alt = '';
+      frame.setAttribute('aria-hidden', 'true');
+      wrap.appendChild(frame);
+    }
   }
 
   // Logout
@@ -156,6 +170,24 @@ document.addEventListener('DOMContentLoaded', async () => {
     renderUsersTable(filtered);
   }
 
+  const VALID_AVATAR_TIERS = new Set(['bronze', 'silver', 'gold', 'platinum', 'diamond', 'legend']);
+  function resolveAdminAvatarTier(role, rank) {
+    if (role === 'admin') return 'admin';
+    const tier = rank && typeof rank.tier === 'string' ? rank.tier : '';
+    return VALID_AVATAR_TIERS.has(tier) ? tier : 'bronze';
+  }
+  function renderAdminAvatarFrame(avatarUrl, name, role, rank, size = 'sm') {
+    const tier = resolveAdminAvatarTier(role, rank);
+    const safeSize = size === 'md' || size === 'lg' ? size : 'sm';
+    const glowCls = (tier === 'gold' || tier === 'platinum' || tier === 'diamond' || tier === 'legend' || tier === 'admin') ? ' avatar-glow-vip' : '';
+    return `
+      <span class="cv-avatar-framed cv-avatar-framed--${safeSize} cv-avatar-tier-${tier}">
+        <img src="${escapeHtml(safeUrl(avatarUrl || '/images/avatar-default.svg'))}" alt="${escapeHtml(name || '')}" class="cv-avatar-core" />
+        <img class="cv-avatar-frame-img${glowCls}" src="/images/tet/frames/${tier}.png" alt="" aria-hidden="true" />
+      </span>
+    `;
+  }
+
   function renderUsersTable(users) {
     const tbody = document.getElementById('users-table-body');
     if (!tbody) return;
@@ -165,23 +197,35 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
 
-    tbody.innerHTML = users.map(u => `
-      <tr class="hover:bg-surface-container-high/40 transition-colors">
-        <td class="p-4 flex items-center gap-3">
-          <img src="${escapeHtml(safeUrl(u.avatar || '/favicon.svg'))}" class="w-9 h-9 rounded-full object-cover shrink-0 ring-1 ring-white/10" />
-          <div class="min-w-0">
-            <div class="font-bold text-on-surface truncate">${escapeHtml(u.name)}</div>
-            <div class="text-xs text-on-surface-variant font-mono">${escapeHtml(u.id)}</div>
+    const tierIcons = { admin: '👑', bronze: '🌱', silver: '🍿', gold: '🔥', platinum: '❄️', diamond: '💎', legend: '🐉' };
+    tbody.innerHTML = users.map(u => {
+      const tier = resolveAdminAvatarTier(u.role, u.rank);
+      const icon = tierIcons[tier] || '🌱';
+      const rankLabel = u.role === 'admin'
+        ? '<span class="cv-admin-tier-pill cv-admin-tier-pill--admin">QTV</span>'
+        : (u.rank ? `<span class="cv-admin-tier-pill">Lv.${u.rank.level} · ${escapeHtml(u.rank.title)} (${Number(u.rank.xp || 0)} XP)</span>` : '');
+      return `
+      <tr class="transition-colors">
+        <td class="cv-admin-user-cell">
+          <div class="cv-admin-user-wrap">
+            ${renderAdminAvatarFrame(u.avatar || '/images/avatar-default.svg', u.name, u.role, u.rank, 'md')}
+            <div class="cv-admin-user-meta">
+              <div class="cv-admin-user-name-row">
+                <span class="cv-name-glow cv-name-glow-${tier} truncate"><span class="cv-name-glow-icon" aria-hidden="true">${icon}</span><span>${escapeHtml(u.name)}</span></span>
+                ${rankLabel}
+              </div>
+              <div class="text-xs text-on-surface-variant font-mono">${escapeHtml(u.id)}</div>
+            </div>
           </div>
         </td>
-        <td class="p-4 font-mono text-on-surface">${escapeHtml(u.email)}</td>
-        <td class="p-4">
+        <td class="font-mono text-on-surface">${escapeHtml(u.email)}</td>
+        <td>
           <span class="px-2.5 py-1 rounded-full text-xs font-bold ${u.role === 'admin' ? 'bg-primary/20 text-primary border border-primary/30' : 'bg-surface-container-highest text-on-surface-variant'}">
             ${u.role === 'admin' ? 'Quản Trị Viên' : 'Khán Giả'}
           </span>
         </td>
-        <td class="p-4 text-xs text-on-surface-variant">${new Date(u.created_at || '2023-01-15').toLocaleDateString('vi-VN')}</td>
-        <td class="p-4 text-right space-x-1.5 whitespace-nowrap">
+        <td class="text-xs text-on-surface-variant whitespace-nowrap">${new Date(u.created_at || '2023-01-15').toLocaleDateString('vi-VN')}</td>
+        <td class="text-right space-x-1.5 whitespace-nowrap">
           <button class="btn-toggle-role px-2.5 py-1 rounded-lg bg-surface-container-highest hover:bg-primary/20 text-on-surface hover:text-primary text-xs font-semibold transition-colors cursor-pointer" data-id="${escapeHtml(u.id)}" data-role="${escapeHtml(u.role)}">
             ${u.role === 'admin' ? 'Hạ Quyền' : 'Lên Admin'}
           </button>
@@ -192,7 +236,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           ` : ''}
         </td>
       </tr>
-    `).join('');
+    `; }).join('');
 
     tbody.querySelectorAll('.btn-toggle-role').forEach(btn => {
       btn.addEventListener('click', async () => {
@@ -346,6 +390,20 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
+  const ADMIN_STICKER_IDS = new Set([
+    'xin-chao', 'xuat-sac', 'tet-dong-day', 'nhan-li-xi',
+    'xem-chung', 'tha-tim', 'cuoi-be-bung', 'hong-phim-moi',
+    'xuan-phat-tai', 'me-ly', 'cay-phim-tet', 'van-su-nhu-y'
+  ]);
+  function renderAdminCommentContent(text) {
+    const escaped = escapeHtml(text || '');
+    return escaped.replace(/\[tet:([a-z0-9-]+)\]/gi, (match, rawId) => {
+      const id = String(rawId || '').toLowerCase();
+      if (!ADMIN_STICKER_IDS.has(id)) return match;
+      return `<img class="cv-comment-sticker cv-comment-sticker--sm" src="/images/tet/stickers/${id}.png" alt="${escapeHtml(id)}" loading="lazy" />`;
+    });
+  }
+
   function renderCommentsTable(comments) {
     const tbody = document.getElementById('comments-table-body');
     if (!tbody) return;
@@ -355,23 +413,38 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
 
-    tbody.innerHTML = comments.map(c => `
+    tbody.innerHTML = comments.map(c => {
+      const commentHref = `/phim/${pathSegment(c.movie_slug)}#comment-card-${encodeURIComponent(c.id)}`;
+      const timeLabel = c.created_at && !Number.isNaN(Date.parse(c.created_at))
+        ? new Date(c.created_at).toLocaleString('vi-VN')
+        : (c.created_at || 'Vừa xong');
+      return `
       <tr class="hover:bg-surface-container-high/40 transition-colors">
-        <td class="p-4 flex items-center gap-2">
-          <img src="${escapeHtml(safeUrl(c.user_avatar || '/favicon.svg'))}" class="w-7 h-7 rounded-full object-cover shrink-0" />
-          <span class="font-bold text-on-surface truncate max-w-[140px]">${escapeHtml(c.user_name)}</span>
+        <td class="p-4">
+          <div class="flex items-center gap-3">
+            ${renderAdminAvatarFrame(c.user_avatar || '/images/avatar-default.svg', c.user_name, c.user_role, c.user_rank, 'sm')}
+            <span class="font-bold text-on-surface truncate max-w-[140px]">${escapeHtml(c.user_name)}</span>
+          </div>
         </td>
-        <td class="p-4 text-xs font-semibold text-secondary-container truncate max-w-[160px]">${escapeHtml(c.movie_slug)}</td>
-        <td class="p-4 max-w-xs truncate text-on-surface">${escapeHtml(c.content)}</td>
-        <td class="p-4 text-xs text-on-surface-variant">${escapeHtml(c.created_at || 'Vừa xong')}</td>
-        <td class="p-4 font-bold text-xs">${Number(c.likes) || 0} ❤️</td>
-        <td class="p-4 text-right">
+        <td class="p-4 text-xs font-semibold max-w-[200px]">
+          <a href="${commentHref}" target="_blank" rel="noopener noreferrer" class="text-amber-300 hover:text-amber-200 hover:underline line-clamp-2 block" title="Mở phim & nhảy tới bình luận">
+            ${escapeHtml(c.movie_name || c.movie_slug)}
+          </a>
+        </td>
+        <td class="p-4 max-w-sm">
+          <a href="${commentHref}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center flex-wrap gap-1.5 text-on-surface hover:text-amber-300 transition-colors leading-relaxed" title="Bấm để mở bình luận ở phim này">
+            ${renderAdminCommentContent(c.content)}
+          </a>
+        </td>
+        <td class="p-4 text-xs text-on-surface-variant whitespace-nowrap">${escapeHtml(timeLabel)}</td>
+        <td class="p-4 font-bold text-xs whitespace-nowrap">${Number(c.likes) || 0} ❤️</td>
+        <td class="p-4 text-right whitespace-nowrap">
           <button class="btn-delete-comment px-3 py-1.5 rounded-lg bg-error/20 hover:bg-error text-error hover:text-white text-xs font-bold transition-all cursor-pointer" data-id="${escapeHtml(c.id)}">
             Xóa Vi Phạm
           </button>
         </td>
       </tr>
-    `).join('');
+    `; }).join('');
 
     tbody.querySelectorAll('.btn-delete-comment').forEach(btn => {
       btn.addEventListener('click', async () => {
@@ -1722,7 +1795,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           </td>
           <td class="p-3">
             <div class="flex items-center gap-3">
-              <img src="${escapeHtml(safeUrl(user.avatar || '/favicon.svg'))}" class="w-8 h-8 rounded-full object-cover shrink-0 ring-1 ring-white/10" />
+              ${renderAdminAvatarFrame(user.avatar || '/images/avatar-default.svg', user.name, user.role, user.rank, 'sm')}
               <div class="min-w-0">
                 <div class="flex flex-wrap items-center gap-1.5">
                   <button type="button" class="btn-view-user-activity font-bold text-on-surface group-hover:text-primary transition-colors text-left truncate cursor-pointer" data-user-activity-id="${escapeHtml(user.id)}">${escapeHtml(user.name || user.email || user.id)}</button>

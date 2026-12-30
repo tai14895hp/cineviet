@@ -653,7 +653,12 @@ class DbService {
   // --- Admin Operations ---
   async getAllUsers() {
     const db = await this.read();
-    return (db.users || []).map(publicUser);
+    const userRankService = require('./userRankService');
+    const activityIndex = userRankService.createActivityIndex(db);
+    return (db.users || []).map(u => ({
+      ...publicUser(u),
+      rank: userRankService.rankForUser(db, u, activityIndex)
+    }));
   }
 
   async getUserActivity(userId) {
@@ -1109,6 +1114,34 @@ class DbService {
       by_sub: bySub,
       sub_breakdown,
       recent: (s.recent || []).slice(0, 40)
+    };
+  }
+
+  async claimTetLixi(userId, todayStr, xpAmount) {
+    const db = await this.read();
+    const user = (db.users || []).find(u => u.id === userId);
+    if (!user) return { ok: false, error: 'Không tìm thấy tài khoản' };
+
+    if (user.tet_lixi_last_date === todayStr) {
+      return {
+        ok: true,
+        alreadyClaimed: true,
+        xpGained: Math.max(0, Number(user.tet_lixi_last_xp) || 0),
+        totalBonusXp: Math.max(0, Number(user.tet_xp_bonus) || 0)
+      };
+    }
+
+    const safeGain = Math.max(5, Math.min(100, Math.floor(Number(xpAmount) || 10)));
+    user.tet_lixi_last_date = todayStr;
+    user.tet_lixi_last_xp = safeGain;
+    user.tet_xp_bonus = Math.max(0, Number(user.tet_xp_bonus) || 0) + safeGain;
+    await this.write(db);
+
+    return {
+      ok: true,
+      alreadyClaimed: false,
+      xpGained: safeGain,
+      totalBonusXp: user.tet_xp_bonus
     };
   }
 }

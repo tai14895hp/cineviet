@@ -118,7 +118,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
                 height: 2,
                 decoration: const BoxDecoration(
                   gradient: LinearGradient(
-                    colors: [Color(0xFF10B981), Color(0xFFFBBF24), Color(0xFFE50914), Color(0xFF38BDF8)],
+                    colors: [Color(0xFF7A0C1A), Color(0xFFF5C542), Color(0xFFD91E2A), Color(0xFFF5C542)],
                   ),
                 ),
               ),
@@ -127,7 +127,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
                 padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
                 decoration: const BoxDecoration(
                   gradient: LinearGradient(
-                    colors: [Color(0xFF1B2236), Color(0xFF151B2B)],
+                    colors: [Color(0xFF310D14), Color(0xFF270A10)],
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                   ),
@@ -139,7 +139,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
                       height: 48,
                       decoration: BoxDecoration(
                         gradient: const LinearGradient(
-                          colors: [Color(0xFFE50914), Color(0xFFF59E0B)],
+                          colors: [Color(0xFFD91E2A), Color(0xFFF5C542)],
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
                         ),
@@ -238,9 +238,9 @@ class _UpdateDialogState extends State<UpdateDialog> {
                       constraints: const BoxConstraints(maxHeight: 140),
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF090D16),
+                        color: const Color(0xFF160407),
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: const Color(0x1FE0F2FE)),
+                        border: Border.all(color: const Color(0x38F5C542)),
                       ),
                       child: SingleChildScrollView(
                         physics: const BouncingScrollPhysics(),

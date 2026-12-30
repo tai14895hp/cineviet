@@ -1323,7 +1323,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     fontSize: 20,
                   ),
                   filled: true,
-                  fillColor: const Color(0xFF090D16),
+                  fillColor: const Color(0xFF160407),
                   contentPadding: const EdgeInsets.symmetric(
                     vertical: 14,
                     horizontal: 16,

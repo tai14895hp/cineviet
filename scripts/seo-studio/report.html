@@ -1,0 +1,81 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CineViet · SEO Studio</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6fa;color:#192239;font:14px/1.55 system-ui,sans-serif}
+main,header>div{margin:auto;width:min(1200px,94%)}header{background:#121c34;color:white}
+header>div,nav,footer,.line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header>div{height:70px}header b{font-size:19px}header i{background:#96f3cd;color:#102138;padding:3px 10px;border-radius:9px;font-style:normal;font-size:20px}
+small{font-size:12px;color:#62718a}header small{color:#bdcbe1;margin-left:auto}
+h1{font-size:29px;letter-spacing:-1px;margin:0}p{margin:6px 0 12px}.line{margin:25px 0 18px;justify-content:space-between}
+button,a,input,select{font:inherit;border:1px solid #dbe1ec;border-radius:9px;padding:9px 14px;background:white;color:inherit}
+button,a,select,summary{cursor:pointer}button:hover,a:hover,button.active{border-color:#4363cb;color:#2344af;background:#edf2ff}button:disabled{opacity:.5;cursor:default}
+a{text-decoration:none;display:inline-block}.primary{background:#284fc1;color:white;border-color:#284fc1}
+section{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}section button{text-align:left;padding:16px 20px}
+strong{display:block;font-size:30px;line-height:1.4}section span{display:block;height:5px;background:#edf0f6;margin-top:10px;border-radius:4px;overflow:hidden}em{display:block;height:100%}
+article,details{border:1px solid #dfe4ee;border-radius:13px;background:white;margin:15px 0;overflow:hidden}
+details,nav,footer{padding:15px}summary{font-weight:600}input{flex:1;min-width:160px}footer{justify-content:flex-end}footer span,nav b{margin-right:auto}
+table{width:100%;border-collapse:collapse;text-align:left}th,td{border-bottom:1px solid #e9ecf3;padding:13px 16px}th{background:#f8f9fc;color:#647089;font-size:12px}td:first-child{width:51%;overflow-wrap:anywhere}td b{display:block}tbody tr{cursor:pointer}tbody tr:hover{background:#f5f8ff}
+mark{display:inline-block;font-size:12px;padding:3px 8px;margin:2px;border-radius:6px;background:#ebeff8;color:#465b88}.r3{background:#ffe7e5;color:#a62d30}.r2{background:#fff0d7;color:#904905}.r0{background:#dcf7eb;color:#087852}
+dialog{border:none;border-radius:16px;width:min(600px,95vw);padding:24px;color:inherit;overflow-wrap:anywhere}dialog::backdrop{background:#0e193a88}dialog a{border:0;padding:0;color:#284fc1}dialog button{float:right}h2{font-size:19px}aside{padding:15px;background:#e4fbf1;border-radius:10px;margin:12px 0}
+@media(max-width:740px){section{grid-template-columns:1fr 1fr}section button{padding:10px}td,th{padding:9px}header small{display:none}select,input{max-width:100%}td:nth-child(3),th:nth-child(3){display:none}h1{font-size:24px}}
+</style>
+<header><div><i>▶</i><b>CineViet</b> / SEO Studio <small id="stamp"></small></div></header>
+<main><div class="line"><div><h1>Kiểm tra trang phim</h1><small id="scope"></small></div><div><a href="plan-review.csv" download>Bản nháp SEO ↓</a> <button class="primary" id="save">Xuất bộ lọc ↓</button></div></div>
+<section id="cards"></section>
+<details><summary id="summary"></summary><p id="note"></p><small>Ngưỡng biên tập nội bộ là 65 ký tự cho title và 165 cho mô tả. CTR thấp khi dưới 3%, có ít nhất 100 lượt hiển thị và vị trí trung bình từ 1 đến 15. Chọn một dòng để xem nội dung.</small><div id="history"></div></details>
+<article><nav><b id="count"></b><input type="search" id="search" placeholder="Tìm tên phim hoặc URL…" aria-label="Tìm kiếm"><select id="kind" aria-label="Nhóm trang"><option value="">Mọi nhóm trang</option></select><select id="issue" aria-label="Vấn đề"><option value="">Mọi vấn đề</option></select></nav>
+<table><thead><tr><th>Trang đích</th><th>Kết quả kiểm tra</th><th>Click / Hiển thị</th></tr></thead><tbody id="list"></tbody></table>
+<footer><span id="page"></span><button id="prev">← Trước</button><button id="next">Sau →</button></footer></article>
+</main><dialog id="detail"></dialog>
+<script>
+const data=/*DATA*/, rows=data.rows, $=id=>document.getElementById(id)
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const fmt=n=>n.toLocaleString('vi-VN'), norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replaceAll('đ','d')
+const last=data.history.at(-1), matched=rows.filter(r=>r[8])
+$('stamp').textContent='cineviet.live   •   '+last[0]
+$('scope').textContent=fmt(last[1])+' dòng kế hoạch  ·  '+fmt(data.urls)+' mục sitemap cục bộ'
+$('summary').textContent='Lịch sử kiểm tra ('+data.history.length+')  ·  '+(data.gsc?fmt(matched.length)+' URL khớp Search Console':'Chưa nhập Search Console')
+$('note').textContent=data.gsc?'Tổng click / hiển thị trên các URL khớp: '+[0,1].map(i=>fmt(matched.reduce((s,r)=>s+r[8][i],0))).join(' / '):'Kéo Pages.csv từ Search Console vào SEO-Studio.cmd để đối chiếu hiệu suất.'
+$('history').innerHTML=data.history.slice().reverse().map(([t,n,f,u])=>'<p>'+esc(t)+' · '+n+' trang · '+f+' gợi ý · '+u+' ưu tiên cao</p>').join('')
+const groups=[['Tất cả URL',r=>true,'#4264cb'],['Ưu tiên cao',r=>r[7]===3,'#dd625b'],['Gợi ý sửa mô tả',r=>!!r[5],'#efa53d'],['Không có cảnh báo',r=>!r[7],'#24b286']]
+let group=0,page=0,filtered=[]
+groups.forEach(([label,test,color],i)=>{
+ const b=document.createElement('button'),n=rows.filter(test).length
+ b.innerHTML=label+'<strong>'+fmt(n)+'</strong><span><em style="background:'+color+';width:'+100*n/rows.length+'%"></em></span>'
+ b.onclick=()=>{group=i;for(const id of ['search','issue','kind'])$(id).value='';filter()}
+ $('cards').append(b)
+})
+for(const [id,values] of [['kind',rows.map(r=>r[1])],['issue',rows.flatMap(r=>r[6])]]){
+ for(const v of [...new Set(values)].sort())$(id).add(new Option(v+' ('+values.filter(x=>x===v).length+')',v))
+ $(id).onchange=filter
+}
+$('search').oninput=filter
+function filter(){
+ const q=norm($('search').value.trim()),kind=$('kind').value,issue=$('issue').value
+ filtered=rows.filter(r=>groups[group][1](r)&&(!kind||r[1]===kind)&&(!issue||r[6].includes(issue))&&norm(r[0]+' '+r[2]).includes(q))
+ page=0;render()
+}
+function render(){
+ Array.from($('cards').children).forEach((b,i)=>b.classList.toggle('active',i===group))
+ $('count').textContent=fmt(filtered.length)+' URL'
+ $('list').innerHTML=filtered.slice(page*20,page*20+20).map((r,i)=>'<tr tabindex="0" data-i="'+i+'"><td><b>'+esc(r[2]||r[1])+'</b><small>'+esc(r[0].replace('https://cineviet.live',''))+'</small></td><td>'+(r[6].length?r[6]:['Đạt']).map(v=>'<mark class="r'+r[7]+'">'+esc(v)+'</mark>').join('')+'</td><td>'+(r[8]?r[8].slice(0,2).map(fmt).join(' / '):'—')+'</td></tr>').join('')||'<tr><td colspan="3">Không có URL phù hợp.</td></tr>'
+ $('page').textContent='Trang '+(page+1)+' / '+Math.max(1,Math.ceil(filtered.length/20))
+ $('prev').disabled=!page;$('next').disabled=(page+1)*20>=filtered.length;$('save').disabled=!filtered.length
+}
+$('prev').onclick=()=>{page--;render()};$('next').onclick=()=>{page++;render()}
+function link(url){return /^https:\/\/cineviet\.live\/[a-z0-9-]+$/.test(url)?'<a target="_blank" rel="noopener noreferrer" href="'+esc(url)+'">'+esc(url)+'</a>':esc(url)}
+$('list').onkeydown=e=>{if(e.key==='Enter')e.target.click()}
+$('list').onclick=e=>{
+ const tr=e.target.closest('[data-i]');if(!tr)return
+ const r=filtered[page*20+Number(tr.dataset.i)], peers=rows.filter(x=>x!==r&&r[2]&&x[2].trim().toLowerCase()===r[2].trim().toLowerCase()),m=r[8]
+ $('detail').innerHTML='<button onclick="this.closest(\'dialog\').close()">Đóng</button><small>'+esc(r[1])+' · '+r[2].length+' ký tự title</small><h2>'+esc(r[2])+'</h2>'+link(r[0])+'<p><b>H1</b> · '+esc(r[3])+'</p><b>Mô tả hiện tại</b><p>'+esc(r[4])+'</p>'+(r[5]?'<aside><b>Đề xuất cần duyệt</b><br>'+esc(r[5])+'</aside>':'')+(peers.length?'<b>URL cùng tiêu đề</b><p>'+peers.map(x=>link(x[0])).join('<br>')+'</p>':'')+(m?'<p>CTR '+(m[1]?(100*m[0]/m[1]).toFixed(2)+'%':'—')+' · Vị trí '+m[2]+'</p>':'')
+ $('detail').showModal()
+}
+$('save').onclick=()=>{
+ const cell=v=>'"'+String(v).replace(/^([\s]*[=+@-])/,"'$1").replaceAll('"','""')+'"'
+ const lines=filtered.map(r=>[...r.slice(0,6),r[6].join(' | '),r[7],...(r[8]||['','',''])].map(cell).join(','))
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob(['\ufeffurl,kind,title,h1,meta_description,suggestion,issues,priority,clicks,impressions,position\r\n'+lines.join('\r\n')],{type:'text/csv'}))
+ a.download='cineviet-audit.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+}
+filter()
+</script></html>

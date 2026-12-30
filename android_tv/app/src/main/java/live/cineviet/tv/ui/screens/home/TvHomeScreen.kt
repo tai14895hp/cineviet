@@ -709,7 +709,7 @@ fun TvSpotlightHero(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Winter Holiday Spotlight Badge
+                // Tết Đinh Mùi 2027 Spotlight Badge
                 Box(
                     modifier = Modifier
                         .background(CineVietRed, RoundedCornerShape(20.dp))
@@ -725,7 +725,7 @@ fun TvSpotlightHero(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "NỔI BẬT · MÙA LỄ HỘI #${currentIndex + 1}",
+                            text = "NỔI BẬT · TẾT ĐINH MÙI #${currentIndex + 1}",
                             color = Color.White,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Black,

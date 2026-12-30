@@ -1,6 +1,22 @@
 (function (root) {
   'use strict';
+  const tetStickers = [
+    ['xin-chao', 'Xin chào! Chúc mừng năm mới'],
+    ['xuat-sac', 'Phim quá hay! Xuất sắc'],
+    ['tet-dong-day', 'Tết đong đầy'],
+    ['nhan-li-xi', 'Nhận lì xì'],
+    ['xem-chung', 'Xem chung đê'],
+    ['tha-tim', 'Thả tim'],
+    ['cuoi-be-bung', 'Cười bể bụng'],
+    ['hong-phim-moi', 'Hóng phim mới'],
+    ['xuan-phat-tai', 'Xuân phát tài'],
+    ['me-ly', 'Mê ly'],
+    ['cay-phim-tet', 'Cày phim Tết'],
+    ['van-su-nhu-y', 'Vạn sự như ý']
+  ];
+  const STICKER_MAP = new Map(tetStickers);
   const groups = [
+    ['Tết 2027', tetStickers.map(([id, label]) => ({ type: 'sticker', id, token: `[tet:${id}]`, label, src: `/images/tet/stickers/${id}.png` }))],
     ['Cảm xúc', [['😀','Vui vẻ'],['😄','Cười tươi'],['😂','Cười ra nước mắt'],['🤣','Cười lăn'],['😊','Mỉm cười'],['🥰','Yêu thích'],['😍','Mắt trái tim'],['🤩','Ngưỡng mộ'],['🥹','Xúc động'],['😎','Ngầu'],['🤔','Suy nghĩ'],['😮','Ngạc nhiên'],['😱','Sợ hãi'],['😢','Buồn'],['😭','Khóc'],['😴','Buồn ngủ']]],
     ['Cử chỉ', [['👍','Đồng ý'],['👎','Không đồng ý'],['👏','Vỗ tay'],['🙌','Hoan hô'],['🫶','Yêu thương'],['👌','Tuyệt vời'],['🤝','Bắt tay'],['🙏','Cảm ơn'],['💪','Mạnh mẽ'],['✌️','Chiến thắng'],['🤞','Hy vọng'],['👀','Đang xem']]],
     ['Điện ảnh', [['🍿','Bỏng ngô'],['🎬','Điện ảnh'],['🎥','Máy quay'],['📺','Truyền hình'],['🎭','Diễn xuất'],['🎶','Âm nhạc'],['🎧','Tai nghe'],['🏆','Giải thưởng'],['🚀','Phiêu lưu'],['👻','Kinh dị'],['🕵️','Trinh thám'],['🐉','Giả tưởng']]],
@@ -53,10 +69,24 @@
       status.textContent = '';
       [...tabs.children].forEach((tab, n) => { tab.setAttribute('aria-selected', String(n === index)); tab.tabIndex = n === index ? 0 : -1; });
       grid.setAttribute('aria-labelledby', tabs.children[index].id); grid.replaceChildren();
-      for (const [emoji, label] of groups[index][1]) {
-        const option = doc.createElement('button'); option.type = 'button'; option.className = 'comment-emoji-option';
-        option.textContent = emoji; option.title = label; option.setAttribute('aria-label', label); option.dataset.emoji = emoji;
-        option.onclick = () => insert(emoji); grid.appendChild(option);
+      const items = groups[index][1];
+      const isStickerGroup = Boolean(items[0] && !Array.isArray(items[0]) && items[0].type === 'sticker');
+      grid.classList.toggle('comment-emoji-grid--stickers', isStickerGroup);
+      for (const item of items) {
+        const option = doc.createElement('button'); option.type = 'button';
+        if (isStickerGroup) {
+          option.className = 'comment-emoji-option comment-emoji-option--sticker';
+          option.title = item.label; option.setAttribute('aria-label', item.label);
+          const img = doc.createElement('img'); img.src = item.src; img.alt = item.label; img.loading = 'lazy';
+          option.appendChild(img);
+          option.onclick = () => insert(item.token + ' ');
+        } else {
+          const [emoji, label] = item;
+          option.className = 'comment-emoji-option';
+          option.textContent = emoji; option.title = label; option.setAttribute('aria-label', label); option.dataset.emoji = emoji;
+          option.onclick = () => insert(emoji);
+        }
+        grid.appendChild(option);
       }
       position();
     }
@@ -96,10 +126,23 @@
     for (const event of ['select','input','keyup','pointerup']) input.addEventListener(event, remember);
     return controller;
   }
+  function fallbackEscape(str) {
+    return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function renderRichText(text, escapeFn) {
+    const esc = typeof escapeFn === 'function' ? escapeFn : fallbackEscape;
+    const escaped = esc(String(text || ''));
+    return escaped.replace(/\[tet:([a-z0-9-]+)\]/gi, (match, rawId) => {
+      const id = String(rawId || '').toLowerCase();
+      const label = STICKER_MAP.get(id);
+      if (!label) return match;
+      return `<img class="cv-comment-sticker" src="/images/tet/stickers/${id}.png" alt="${esc(label)}" title="${esc(label)}" loading="lazy" />`;
+    });
+  }
   function scan() {
     root.document.querySelectorAll('[data-comment-emoji-target]').forEach(button => mount({ button, input: root.document.getElementById(button.dataset.commentEmojiTarget) }));
   }
-  root.CommentEmojiPicker = { mount };
+  root.CommentEmojiPicker = { mount, renderRichText, stickers: tetStickers };
   if (root.document) {
     if (root.document.readyState === 'loading') root.document.addEventListener('DOMContentLoaded', scan, { once: true }); else scan();
   }

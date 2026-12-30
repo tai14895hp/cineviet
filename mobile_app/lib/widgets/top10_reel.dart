@@ -204,7 +204,7 @@ class Top10Reel extends StatelessWidget {
                         bottom: isTablet ? -22.0 : -18.0,
                         child: Stack(
                           children: [
-                            // Ice Frost Border Outline
+                            // Tết Gold Border Outline
                             Text(
                               '$rank',
                               style: TextStyle(
@@ -213,11 +213,11 @@ class Top10Reel extends StatelessWidget {
                                 foreground: Paint()
                                   ..style = PaintingStyle.stroke
                                   ..strokeWidth = isTablet ? 5.0 : 4.0
-                                  ..color = AppTheme.frostIce.withOpacity(0.85),
+                                  ..color = AppTheme.gold.withOpacity(0.9),
                                 letterSpacing: isTwoDigits ? (isTablet ? -10.0 : -8.0) : -5.0,
                               ),
                             ),
-                            // Midnight Winter Core Fill with Drop Shadow
+                            // Crimson-Black Core Fill with Drop Shadow
                             Text(
                               '$rank',
                               style: TextStyle(

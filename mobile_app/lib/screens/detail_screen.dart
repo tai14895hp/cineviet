@@ -310,8 +310,8 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                       gradient: LinearGradient(
                         colors: [
                           Color(0x66000000),
-                          Color(0x99090D16),
-                          Color(0xFF090D16),
+                          Color(0x99160407),
+                          Color(0xFF160407),
                         ],
                         stops: [0.0, 0.7, 1.0],
                         begin: Alignment.topCenter,

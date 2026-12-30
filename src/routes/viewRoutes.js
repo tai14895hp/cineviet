@@ -206,11 +206,22 @@ router.get(['/mobile/short-phim', '/mobile/short-phim/:slug'], (req, res) => {
   const slug = req.params.slug ? '/' + encodeURIComponent(req.params.slug) : '';
   res.redirect(301, '/short-phim' + slug + query);
 });
+router.get('/mobile/chi-tiet.html', (req, res) => {
+  const slug = String(req.query.slug || '').trim();
+  if (slug) return res.redirect(301, '/phim/' + encodeURIComponent(slug));
+  res.redirect(301, '/kham-pha');
+});
 router.get('/mobile/phim/:slug', (req, res) => {
   const query = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
   res.redirect(301, '/phim/' + req.params.slug + query);
 });
 router.get(['/mobile/xem-phim.html', '/mobile/xem-phim/:slug', '/mobile/xem-phim/:slug/:episode'], (req, res) => {
+  const rawSlug = req.params.slug || String(req.query.slug || '').trim();
+  const rawEp = req.params.episode || String(req.query.ep || '').trim();
+  if (!req.params.slug && rawSlug) {
+    const epSeg = rawEp ? '/' + encodeURIComponent(rawEp) : '';
+    return res.redirect(301, '/xem-phim/' + encodeURIComponent(rawSlug) + epSeg);
+  }
   const query = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
   const slug = req.params.slug ? '/' + req.params.slug : '';
   const ep = req.params.episode ? '/' + req.params.episode : '';

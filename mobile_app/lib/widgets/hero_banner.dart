@@ -139,7 +139,7 @@ class _HeroBannerState extends State<HeroBanner> {
                       if (isLandscape)
                         Positioned.fill(
                           child: Container(
-                            color: const Color(0xFF090D16).withOpacity(0.45),
+                            color: const Color(0xFF160407).withOpacity(0.45),
                           ),
                         ),
 
@@ -162,16 +162,16 @@ class _HeroBannerState extends State<HeroBanner> {
 
                       // 3. Multi-gradient Scrim Overlays (Cinema Lighting)
                       if (isLandscape) ...[
-                        // Left-to-Right Horizontal Scrim: midnight on the left for text contrast, fading across artwork
+                        // Left-to-Right Horizontal Scrim: crimson-black on the left for text contrast, fading across artwork
                         Positioned.fill(
                           child: Container(
                             decoration: const BoxDecoration(
                               gradient: LinearGradient(
                                 colors: [
-                                  Color(0xFF090D16),
-                                  Color(0xF0090D16),
-                                  Color(0xAA090D16),
-                                  Color(0x33090D16),
+                                  Color(0xFF160407),
+                                  Color(0xF0160407),
+                                  Color(0xAA160407),
+                                  Color(0x33160407),
                                   Colors.transparent,
                                 ],
                                 stops: [0.0, 0.32, 0.54, 0.78, 1.0],
@@ -187,9 +187,9 @@ class _HeroBannerState extends State<HeroBanner> {
                             decoration: const BoxDecoration(
                               gradient: LinearGradient(
                                 colors: [
-                                  Color(0xFF090D16),
-                                  Color(0xD9090D16),
-                                  Color(0x44090D16),
+                                  Color(0xFF160407),
+                                  Color(0xD9160407),
+                                  Color(0x44160407),
                                   Colors.transparent,
                                 ],
                                 stops: [0.0, 0.20, 0.45, 0.75],
@@ -209,7 +209,7 @@ class _HeroBannerState extends State<HeroBanner> {
                                   Colors.transparent,
                                   Colors.transparent,
                                   Colors.black.withOpacity(0.45),
-                                  const Color(0xFF090D16),
+                                  const Color(0xFF160407),
                                 ],
                                 stops: const [0.0, 0.35, 0.70, 1.0],
                                 begin: Alignment.topCenter,
@@ -230,7 +230,7 @@ class _HeroBannerState extends State<HeroBanner> {
                           decoration: BoxDecoration(
                             gradient: LinearGradient(
                               colors: [
-                                const Color(0xFF090D16).withOpacity(0.68),
+                                const Color(0xFF160407).withOpacity(0.68),
                                 Colors.transparent,
                               ],
                               begin: Alignment.topCenter,

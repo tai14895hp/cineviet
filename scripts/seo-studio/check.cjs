@@ -1,0 +1,35 @@
+const {chromium}=require('playwright')
+const assert=require('node:assert/strict')
+const {pathToFileURL}=require('node:url')
+const path=require('node:path')
+;(async()=>{
+ const browser=await chromium.launch({channel:'chrome',headless:true})
+ try{
+ const p=await browser.newPage()
+ p.setDefaultTimeout(5000)
+ p.on('pageerror',e=>{console.error(e);process.exitCode=1})
+ await p.goto(pathToFileURL(path.resolve(__dirname,'../../scratch/seo-studio/index.html')).href)
+ const get=s=>p.locator(s)
+ assert.equal(await get('tbody tr').count(),20)
+ await get('#issue').selectOption('Title trùng')
+ await get('tbody tr').first().click()
+ assert.ok((await get('dialog a').count())>1)
+ await p.keyboard.press('Escape')
+ await get('#cards button').nth(2).click()
+ await get('#search').fill('36 ke doat mang')
+ await get('tbody tr').first().click()
+ assert.ok(await get('aside').isVisible())
+ await p.keyboard.press('Escape')
+ const [file]=await Promise.all([p.waitForEvent('download'),get('#save').click()])
+ assert.ok(require('node:fs').readFileSync(await file.path(),'utf8').includes('36-ke-doat-mang'))
+ await get('#cards button').first().click()
+ await get('#next').click()
+ assert.match(await get('#page').innerText(),/^Trang 2 /)
+ for(const width of [1280,375]){
+ await p.setViewportSize({width,height:800})
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+ }
+ console.log('Browser checks passed')
+ }finally{await browser.close()}
+})()
+

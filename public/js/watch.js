@@ -745,8 +745,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     bufferingEl.id = 'player-buffering';
     bufferingEl.className = 'absolute inset-0 z-20 flex items-center justify-center pointer-events-none transition-opacity duration-200 opacity-0';
     bufferingEl.innerHTML = `
-      <div class="relative w-16 h-16 flex items-center justify-center">
-        <div class="w-14 h-14 border-4 border-primary-container/20 border-t-primary-container rounded-full animate-spin"></div>
+      <div class="relative flex items-center justify-center">
+        <div class="cv-loading-reel"></div>
       </div>
     `;
     container.appendChild(bufferingEl);
@@ -2860,13 +2860,20 @@ document.addEventListener('DOMContentLoaded', async () => {
         const prefix = `[${c.timestamp_tag}]`;
         if (c.timestamp_tag && body.trimStart().startsWith(prefix)) body = body.trimStart().slice(prefix.length).trimStart();
 
+        const tierCls = window.CineVietAvatarFrame?.tierFor
+          ? `cv-comment-banner-card cv-banner-tier-${window.CineVietAvatarFrame.tierFor(c.user_role, c.user_rank)}`
+          : '';
         return `
-        <div class="p-3 rounded-xl bg-surface-container-low/80 hover:bg-surface-container-low transition-colors space-y-2 border border-white/5" id="watch-comment-card-${escapeHtml(c.id)}">
+        <div class="p-3 rounded-xl bg-surface-container-low/80 hover:bg-surface-container-low transition-colors space-y-2 border border-white/5 ${tierCls}" id="watch-comment-card-${escapeHtml(c.id)}">
           <div class="flex items-start gap-3">
-            <img data-avatar-user="${escapeHtml(c.user_id || '')}" src="${escapeHtml(safeUrl(c.user_avatar || '/images/avatar-default.svg'))}" class="w-9 h-9 rounded-full object-cover shrink-0 ring-1 ring-white/10" alt="${escapeHtml(c.user_name)}" />
+            ${window.CineVietAvatarFrame
+              ? window.CineVietAvatarFrame.html(c.user_avatar || '/images/avatar-default.svg', c.user_name, 'w-9 h-9 rounded-full object-cover shrink-0', c.user_role, c.user_rank, 'md', `data-avatar-user="${escapeHtml(c.user_id || '')}"`)
+              : `<img data-avatar-user="${escapeHtml(c.user_id || '')}" src="${escapeHtml(safeUrl(c.user_avatar || '/images/avatar-default.svg'))}" class="w-9 h-9 rounded-full object-cover shrink-0 ring-1 ring-white/10" alt="${escapeHtml(c.user_name)}" />`}
             <div class="flex-1 min-w-0 space-y-1">
               <div class="watch-comment-header flex items-center gap-2 flex-wrap">
-                <span class="font-label-md text-label-md font-bold text-on-surface truncate">${escapeHtml(c.user_name)}</span>
+                ${window.CineVietAvatarFrame?.nameHtml
+                  ? window.CineVietAvatarFrame.nameHtml(c.user_name, c.user_role, c.user_rank, 'font-label-md text-label-md font-bold truncate')
+                  : `<span class="font-label-md text-label-md font-bold text-on-surface truncate">${escapeHtml(c.user_name)}</span>`}
                 ${window.CineVietRankBadge
                   ? window.CineVietRankBadge.html(c.user_role, c.user_rank, c.is_vip)
                   : `<span class="watch-member-badge">${c.user_role === 'admin' ? 'Quản trị viên' : 'Thành viên'}</span>`}
@@ -2881,11 +2888,11 @@ document.addEventListener('DOMContentLoaded', async () => {
                   </div>
                   <p class="spoiler-body text-body-md text-on-surface filter blur-[5px] select-none transition-all duration-300 leading-relaxed">
                     ${c.timestamp_tag ? `<button type="button" class="text-primary hover:underline cursor-pointer font-bold seek-jump" data-time="${escapeHtml(c.timestamp_tag)}" data-episode="${escapeHtml(c.episode_slug || '')}" aria-label="Tới mốc ${escapeHtml(c.timestamp_tag)}">${escapeHtml(c.timestamp_tag)}</button> ` : ''}
-                    ${escapeHtml(body)}
+                    ${window.CommentEmojiPicker?.renderRichText ? window.CommentEmojiPicker.renderRichText(body, escapeHtml) : escapeHtml(body)}
                   </p>
                 </div>
               ` : `
-                <p class="watch-comment-body font-body-md text-body-md text-on-surface leading-relaxed">${c.timestamp_tag ? `<button type="button" class="comment-time-tag text-primary seek-jump inline-flex items-center gap-1 bg-primary/10 px-1.5 rounded" data-time="${escapeHtml(c.timestamp_tag)}" data-episode="${escapeHtml(c.episode_slug || '')}" aria-label="Tới mốc ${escapeHtml(c.timestamp_tag)}"><span class="material-symbols-outlined text-[14px]" aria-hidden="true">play_circle</span>${escapeHtml(c.timestamp_tag)}</button> ` : ''}${escapeHtml(body)}
+                <p class="watch-comment-body font-body-md text-body-md text-on-surface leading-relaxed">${c.timestamp_tag ? `<button type="button" class="comment-time-tag text-primary seek-jump inline-flex items-center gap-1 bg-primary/10 px-1.5 rounded" data-time="${escapeHtml(c.timestamp_tag)}" data-episode="${escapeHtml(c.episode_slug || '')}" aria-label="Tới mốc ${escapeHtml(c.timestamp_tag)}"><span class="material-symbols-outlined text-[14px]" aria-hidden="true">play_circle</span>${escapeHtml(c.timestamp_tag)}</button> ` : ''}${window.CommentEmojiPicker?.renderRichText ? window.CommentEmojiPicker.renderRichText(body, escapeHtml) : escapeHtml(body)}
                 </p>
               `}
 
@@ -2926,7 +2933,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     <span class="text-xs font-bold text-on-surface">${escapeHtml(r.user_name)}</span>
                     <span class="text-[10px] text-on-surface-variant">${formatRelativeTime(r.created_at)}</span>
                   </div>
-                  <p class="text-xs text-on-surface-variant pl-7 leading-relaxed">${escapeHtml(r.content)}</p>
+                  <p class="text-xs text-on-surface-variant pl-7 leading-relaxed">${window.CommentEmojiPicker?.renderRichText ? window.CommentEmojiPicker.renderRichText(r.content, escapeHtml) : escapeHtml(r.content)}</p>
                 </div>
               `).join('')}
             </div>

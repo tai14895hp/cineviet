@@ -394,11 +394,27 @@
     wrapper.classList.add('relative');
 
     // Update avatar on header button if user exists
-    if (user && user.avatar) {
-      const btnImg = profileBtn.querySelector('img');
-      if (btnImg) {
-        btnImg.src = safeUrl(user.avatar);
+    const applyHeaderBtnFrame = () => {
+      if (!user) return;
+      const btnImg = profileBtn.querySelector('img:not(.cv-avatar-frame-img)');
+      if (!btnImg) return;
+      if (user.avatar) btnImg.src = safeUrl(user.avatar);
+      if (window.CineVietAvatarFrame) {
+        profileBtn.classList.remove('overflow-hidden');
+        profileBtn.style.overflow = 'visible';
+        window.CineVietAvatarFrame.applyToElement(btnImg, user.role, user.rank, 'sm');
       }
+    };
+    applyHeaderBtnFrame();
+    if (user && !window.CineVietAvatarFrame) {
+      let tries = 0;
+      const timer = setInterval(() => {
+        tries++;
+        if (window.CineVietAvatarFrame || tries > 20) {
+          clearInterval(timer);
+          applyHeaderBtnFrame();
+        }
+      }, 150);
     }
 
     // Create dropdown menu
@@ -407,8 +423,9 @@
     const applyAvatar = next => {
       if (!user || next?.id !== user.id || typeof next.avatar !== 'string') return;
       user = { ...user, ...next };
-      profileBtn.querySelectorAll('img').forEach(image => { image.src = safeUrl(user.avatar); });
-      menu.querySelectorAll('img').forEach(image => { image.src = safeUrl(user.avatar); });
+      profileBtn.querySelectorAll('img:not(.cv-avatar-frame-img)').forEach(image => { image.src = safeUrl(user.avatar); });
+      menu.querySelectorAll('img:not(.cv-avatar-frame-img)').forEach(image => { image.src = safeUrl(user.avatar); });
+      applyHeaderBtnFrame();
     };
     window.addEventListener('cineviet:profile-updated', event => applyAvatar(event.detail));
     let refreshedAt = 0;

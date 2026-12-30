@@ -404,10 +404,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     items = displayItems(items);
     if (items.length === 0) {
       container.innerHTML = `
-        <div class="col-span-full py-20 text-center text-on-surface-variant flex flex-col items-center gap-2">
-          <span class="material-symbols-outlined text-[56px] text-surface-variant">favorite_border</span>
-          <h3 class="font-headline-sm text-on-surface font-bold">Danh sách yêu thích đang trống</h3>
-          <p class="font-body-sm text-on-surface-variant">Hãy khám phá kho phim và nhấn lưu các tựa phim bạn yêu thích.</p>
+        <div class="col-span-full cv-tet-empty-box">
+          <img src="/images/tet/empty-tet-2027.png" alt="Danh sách trống" />
+          <h3 class="text-xl font-semibold tracking-wide text-[#F5C542]">Danh sách yêu thích đang trống</h3>
+          <p class="max-w-md text-sm text-[#FFF6E0]/75">Hãy khám phá kho phim Tết 2027 và nhấn lưu các tựa phim bạn yêu thích nhé.</p>
+          <a href="/kham-pha" class="cv-tet-btn-gold mt-2">Khám phá phim ngay</a>
         </div>
       `;
       return;
@@ -476,9 +477,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     items = displayItems(items);
     if (items.length === 0) {
       container.innerHTML = `
-        <div class="col-span-full py-20 text-center text-on-surface-variant flex flex-col items-center gap-2">
-          <span class="material-symbols-outlined text-[56px] text-surface-variant">browse_gallery</span>
-          <h3 class="font-headline-sm text-on-surface font-bold">Lịch sử xem trống</h3>
+        <div class="col-span-full cv-tet-empty-box">
+          <img src="/images/tet/empty-tet-2027.png" alt="Lịch sử xem trống" />
+          <h3 class="text-xl font-semibold tracking-wide text-[#F5C542]">Lịch sử xem trống</h3>
+          <p class="max-w-md text-sm text-[#FFF6E0]/75">Chưa có lịch sử xem phim nào. Chọn ngay một bộ phim hay để khai xuân nhé.</p>
+          <a href="/" class="cv-tet-btn-gold mt-2">Về trang chủ</a>
         </div>
       `;
       return;

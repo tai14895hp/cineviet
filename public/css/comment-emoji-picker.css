@@ -31,3 +31,38 @@
 .comment-emoji-picker :focus-visible, .comment-emoji-trigger:focus-visible { outline: 2px solid #7df4ff; outline-offset: -2px; }
 .comment-emoji-status { margin: 8px 0 0; min-height: 0; font-size: 12px; color: #FBBF24; }
 .comment-emoji-status:empty { display: none; }
+
+/* Tết 2027 Mascot Stickers in Comment Picker & Comments */
+.comment-emoji-grid--stickers {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.comment-emoji-option--sticker {
+  min-height: 68px;
+  padding: 4px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(251, 191, 36, 0.14);
+  transition: transform 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
+}
+.comment-emoji-option--sticker:hover {
+  background: rgba(229, 9, 20, 0.18);
+  border-color: rgba(251, 191, 36, 0.55);
+  transform: translateY(-2px) scale(1.04);
+}
+.comment-emoji-option--sticker img {
+  width: 54px;
+  height: 54px;
+  object-fit: contain;
+  display: block;
+  pointer-events: none;
+}
+.cv-comment-sticker {
+  display: inline-block;
+  width: 78px;
+  height: 78px;
+  object-fit: contain;
+  vertical-align: middle;
+  margin: 4px 4px 4px 0;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.45));
+}

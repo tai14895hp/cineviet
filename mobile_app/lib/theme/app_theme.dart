@@ -1,28 +1,28 @@
 import 'package:flutter/material.dart';
 
 class AppTheme {
-  // Winter Holiday Cinema Edition Palette
-  static const Color background = Color(0xFF090D16); // Midnight Canvas
-  static const Color surface = Color(0xFF0E1320); // Midnight Rail
-  static const Color card = Color(0xFF151B2B); // Ice Glass Low
-  static const Color cardElevated = Color(0xFF1B2236); // Ice Glass Elevated
-  static const Color cardModal = Color(0xFF242C44); // Ice Glass Modal
-  static const Color border = Color(0x1FE0F2FE); // 1px Frosted Ice Border
+  // Tết Đinh Mùi 2027 Cinema Edition Palette
+  static const Color background = Color(0xFF160407); // Deep Crimson-Black Canvas
+  static const Color surface = Color(0xFF1E070C); // Crimson Rail
+  static const Color card = Color(0xFF270A10); // Lacquer Surface Low
+  static const Color cardElevated = Color(0xFF310D14); // Lacquer Surface Elevated
+  static const Color cardModal = Color(0xFF3D111A); // Lacquer Modal
+  static const Color border = Color(0x38F5C542); // Subtle Gold Hairline
 
   // Festive Accents
-  static const Color primary = Color(0xFFE50914); // Christmas Crimson
-  static const Color primaryLight = Color(0xFFB91C1C); // Deep Berry
-  static const Color gold = Color(0xFFFBBF24); // Champagne Gold
+  static const Color primary = Color(0xFFD91E2A); // Tết Crimson
+  static const Color primaryLight = Color(0xFFB91C1C); // Deep Crimson
+  static const Color gold = Color(0xFFF5C542); // Tết Gold
   static const Color amberGlow = Color(0xFFF59E0B); // Amber Glow
-  static const Color pine = Color(0xFF10B981); // Pine Emerald
-  static const Color deepPine = Color(0xFF065F46); // Deep Pine
-  static const Color cyan = Color(0xFF38BDF8); // Frost Cyan
-  static const Color frostIce = Color(0xFFE0F2FE); // Ice Highlight
+  static const Color pine = Color(0xFF10B981); // Emerald Accent
+  static const Color deepPine = Color(0xFF065F46); // Deep Emerald
+  static const Color cyan = Color(0xFFF5C542); // Gold Highlight (legacy alias)
+  static const Color frostIce = Color(0xFFFFF0B3); // Warm Gold Cream
 
   // Typography Colors
-  static const Color textPrimary = Color(0xFFF8FAFC);
-  static const Color textSecondary = Color(0xFFCBD5E1);
-  static const Color textMuted = Color(0xFF94A3B8);
+  static const Color textPrimary = Color(0xFFFFF6E0);
+  static const Color textSecondary = Color(0xFFF5DFB0);
+  static const Color textMuted = Color(0xFFC9A97E);
 
   // Gradients
   static const LinearGradient primaryGradient = LinearGradient(
@@ -52,8 +52,8 @@ class AppTheme {
   static const LinearGradient heroFadeGradient = LinearGradient(
     colors: [
       Colors.transparent,
-      Color(0x80090D16),
-      Color(0xFF090D16),
+      Color(0x80160407),
+      Color(0xFF160407),
     ],
     stops: [0.0, 0.6, 1.0],
     begin: Alignment.topCenter,

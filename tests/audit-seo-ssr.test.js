@@ -34,7 +34,10 @@ test('SEO uses configured origin, safe metadata and an explicit duplicate/privat
     assert.equal(dom.window.document.querySelectorAll('title').length,1);
     assert.equal(dom.window.document.querySelectorAll('meta[name="description"]').length,1);
     assert.equal(dom.window.document.querySelector('meta[property="og:url"]').content,meta.canonical);
-    assert.equal(dom.window.document.querySelectorAll('script').length,1);
+    const scripts = [...dom.window.document.querySelectorAll('script')];
+    assert.equal(scripts.length, 2);
+    assert.ok(scripts.every(script => script.type === 'application/ld+json' && !script.src));
+    assert.equal(JSON.parse(scripts[1].textContent)['@type'], 'BreadcrumbList');
     assert.ok(JSON.parse(dom.window.document.querySelector('script').textContent).name.includes('Phim'));
   } finally {dom.window.close();}
   assert.equal(seo.metadata({path:'/xem-phim/valid-film/tap-1',query:{}},data().movie,'').index,false);
@@ -58,6 +61,7 @@ test('real view routes distinguish missing movie/episode from outage and expose 
     '../services/bannerService':{decorate:html=>html},
     '../services/vicdnService':require('../src/services/vicdnService'),
     '../services/pageError':require('../src/services/pageError'),
+    '../services/cloakingService':require('../src/services/cloakingService'),
     '../services/seoService':seo
   };
   const context={module:{exports:{}},console:{error(){}},require:name=>Object.hasOwn(stubs,name)?stubs[name]:require(name)};

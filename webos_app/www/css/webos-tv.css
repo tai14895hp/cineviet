@@ -1,22 +1,22 @@
 :root {
-  --tv-red: #E50914;
+  --tv-red: #D91E2A;
   --tv-red-light: #B91C1C;
-  --tv-red-dark: #990008;
-  --tv-bg: #090D16;
-  --tv-surface: #0E1320;
-  --tv-surface-low: #151B2B;
-  --tv-surface-container: #1B2236;
-  --tv-surface-high: #242C44;
-  --tv-surface-highest: #2A3450;
-  --tv-frost-border: rgba(224, 242, 254, 0.12);
-  --tv-text: #F8FAFC;
-  --tv-text-variant: #CBD5E1;
-  --tv-text-muted: #94A3B8;
-  --tv-gold: #FBBF24;
+  --tv-red-dark: #7A0C1A;
+  --tv-bg: #160407;
+  --tv-surface: #1E070C;
+  --tv-surface-low: #270A10;
+  --tv-surface-container: #310D14;
+  --tv-surface-high: #3D111A;
+  --tv-surface-highest: #4B1621;
+  --tv-frost-border: rgba(245, 197, 66, 0.22);
+  --tv-text: #FFF6E0;
+  --tv-text-variant: #F5DFB0;
+  --tv-text-muted: #C9A97E;
+  --tv-gold: #F5C542;
   --tv-amber: #F59E0B;
   --tv-emerald: #10B981;
-  --tv-cyan: #38BDF8;
-  --tv-glow: rgba(229, 9, 20, 0.55);
+  --tv-cyan: #F5C542;
+  --tv-glow: rgba(245, 197, 66, 0.45);
 }
 
 * {
@@ -57,7 +57,7 @@ html, body {
   width: 84px;
   height: 100%;
   flex-shrink: 0;
-  background: linear-gradient(180deg, rgba(14, 19, 32, 0.98) 0%, rgba(21, 27, 43, 0.94) 100%);
+  background: linear-gradient(180deg, rgba(22, 4, 7, 0.98) 0%, rgba(39, 10, 16, 0.96) 100%);
   border-right: 1px solid var(--tv-frost-border);
   padding: 28px 14px;
   display: flex;
@@ -72,9 +72,9 @@ html, body {
   top: 0;
   left: 0;
   right: 0;
-  height: 2px;
-  background: linear-gradient(90deg, #10B981 0%, #FBBF24 33%, #E50914 66%, #38BDF8 100%);
-  box-shadow: 0 1px 10px rgba(251, 191, 36, 0.4);
+  height: 3px;
+  background: linear-gradient(90deg, #7A0C1A 0%, #F5C542 28%, #D91E2A 50%, #F5C542 72%, #7A0C1A 100%);
+  box-shadow: 0 1px 12px rgba(245, 197, 66, 0.45);
   pointer-events: none;
 }
 
@@ -83,12 +83,13 @@ html, body {
   display: none;
 }
 
-.tv-festive-logo-svg {
-  width: 196px;
+.tv-festive-logo-img {
+  width: 178px;
   max-width: 100%;
   height: auto;
   display: block;
-  overflow: visible;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.5));
 }
 
 .tv-sidebar.expanded {
@@ -113,14 +114,16 @@ html, body {
   width: 44px;
   height: 44px;
   border-radius: 12px;
-  background: var(--tv-red);
-  color: #FFFFFF;
+  background: linear-gradient(135deg, #B91C1C 0%, #7A0C1A 100%);
+  border: 1.5px solid rgba(245, 197, 66, 0.72);
+  color: #F5C542;
   font-size: 26px;
   font-weight: 900;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  box-shadow: 0 4px 14px rgba(245, 197, 66, 0.25);
 }
 
 .tv-sidebar.expanded .tv-brand-badge {
@@ -288,9 +291,11 @@ html, body {
   width: 52px;
   height: 52px;
   border-radius: 50%;
-  border: 4px solid rgba(255, 255, 255, 0.12);
-  border-top-color: var(--tv-red);
+  border: 4px solid rgba(245, 197, 66, 0.22);
+  border-top-color: #F5C542;
+  border-right-color: #D91E2A;
   animation: tv-spin 0.85s linear infinite;
+  box-shadow: 0 0 18px rgba(245, 197, 66, 0.25);
 }
 
 @keyframes tv-spin {
@@ -318,13 +323,13 @@ html, body {
 .tv-hero-scrim-left {
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, #090D16 0%, rgba(9, 13, 22, 0.94) 34%, rgba(9, 13, 22, 0.56) 64%, rgba(9, 13, 22, 0.1) 100%);
+  background: linear-gradient(90deg, #160407 0%, rgba(22, 4, 7, 0.94) 34%, rgba(22, 4, 7, 0.56) 64%, rgba(22, 4, 7, 0.1) 100%);
 }
 
 .tv-hero-scrim-bottom {
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(9, 13, 22, 0) 42%, rgba(9, 13, 22, 0.74) 78%, #090D16 100%);
+  background: linear-gradient(180deg, rgba(22, 4, 7, 0) 42%, rgba(22, 4, 7, 0.74) 78%, #160407 100%);
 }
 
 .tv-hero-content {
@@ -956,8 +961,8 @@ html, body {
 .tv-detail-scrim {
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, #090D16 0%, rgba(9, 13, 22, 0.92) 44%, rgba(9, 13, 22, 0.35) 100%),
-              linear-gradient(180deg, transparent 35%, #090D16 100%);
+  background: linear-gradient(90deg, #160407 0%, rgba(22, 4, 7, 0.92) 44%, rgba(22, 4, 7, 0.35) 100%),
+              linear-gradient(180deg, transparent 35%, #160407 100%);
 }
 
 .tv-detail-body {

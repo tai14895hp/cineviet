@@ -52,6 +52,129 @@
     html: renderBadgesHtml
   };
 
+  var VALID_TIERS = ['bronze', 'silver', 'gold', 'platinum', 'diamond', 'legend'];
+
+  function resolveAvatarTier(role, rank) {
+    if (role === 'admin') return 'admin';
+    var tier = rank && typeof rank.tier === 'string' ? rank.tier : '';
+    return VALID_TIERS.includes(tier) ? tier : 'bronze';
+  }
+
+  var VIP_GLOW_TIERS = new Set(['gold', 'platinum', 'diamond', 'legend', 'admin']);
+  var SHIMMER_NAME_TIERS = new Set(['gold', 'legend', 'admin']);
+
+  function renderFramedAvatarHtml(src, alt, imgExtraClass, role, rank, size, extraImgAttrs) {
+    var tier = resolveAvatarTier(role, rank);
+    var safeSize = (size === 'lg' || size === 'sm') ? size : 'md';
+    var cls = 'cv-avatar-core' + (imgExtraClass ? ' ' + imgExtraClass : '');
+    var glowCls = VIP_GLOW_TIERS.has(tier) ? ' avatar-glow-vip' : '';
+    return (
+      '<span class="cv-avatar-framed cv-avatar-framed--' + safeSize + ' cv-avatar-tier-' + tier + '">' +
+        '<img src="' + esc(safeUrl(src || '/images/avatar-default.svg')) + '" alt="' + esc(alt || '') + '" class="' + esc(cls) + '"' + (extraImgAttrs ? ' ' + extraImgAttrs : '') + ' />' +
+        '<img class="cv-avatar-frame-img' + glowCls + '" src="/images/tet/frames/' + tier + '.png" alt="" aria-hidden="true" />' +
+        '<span class="cv-frame-sparkle cv-frame-sparkle--1" aria-hidden="true"></span>' +
+        '<span class="cv-frame-sparkle cv-frame-sparkle--2" aria-hidden="true"></span>' +
+        '<span class="cv-frame-sparkle cv-frame-sparkle--3" aria-hidden="true"></span>' +
+        '<span class="cv-frame-sparkle cv-frame-sparkle--4" aria-hidden="true"></span>' +
+      '</span>'
+    );
+  }
+
+  function applyAvatarFrameToElement(imgEl, role, rank, size) {
+    if (!imgEl || !imgEl.parentNode) return;
+    var tier = resolveAvatarTier(role, rank);
+    var safeSize = (size === 'lg' || size === 'sm') ? size : 'md';
+    var parent = imgEl.parentNode;
+    if (parent.classList && parent.classList.contains('cv-avatar-framed')) {
+      parent.className = 'cv-avatar-framed cv-avatar-framed--' + safeSize + ' cv-avatar-tier-' + tier;
+      var overlay = parent.querySelector('.cv-avatar-frame-img');
+      if (overlay) overlay.src = '/images/tet/frames/' + tier + '.png';
+      return;
+    }
+    var wrap = document.createElement('span');
+    wrap.className = 'cv-avatar-framed cv-avatar-framed--' + safeSize + ' cv-avatar-tier-' + tier;
+    parent.insertBefore(wrap, imgEl);
+    imgEl.classList.add('cv-avatar-core');
+    wrap.appendChild(imgEl);
+
+    var frameImg = document.createElement('img');
+    frameImg.className = 'cv-avatar-frame-img';
+    frameImg.src = '/images/tet/frames/' + tier + '.png';
+    frameImg.alt = '';
+    frameImg.setAttribute('aria-hidden', 'true');
+    wrap.appendChild(frameImg);
+
+    for (var i = 1; i <= 4; i++) {
+      var sp = document.createElement('span');
+      sp.className = 'cv-frame-sparkle cv-frame-sparkle--' + i;
+      sp.setAttribute('aria-hidden', 'true');
+      wrap.appendChild(sp);
+    }
+  }
+
+  var TIER_NAME_ICONS = {
+    admin: '👑',
+    bronze: '🌱',
+    silver: '🍿',
+    gold: '🔥',
+    platinum: '❄️',
+    diamond: '💎',
+    legend: '🐉'
+  };
+
+  function renderGlowNameHtml(name, role, rank, extraClass) {
+    var tier = resolveAvatarTier(role, rank);
+    var icon = TIER_NAME_ICONS[tier] || '🌱';
+    var cls = 'cv-name-glow cv-name-glow-' + tier + (extraClass ? ' ' + extraClass : '');
+    var textCls = SHIMMER_NAME_TIERS.has(tier) ? ' class="text-gold-shimmer"' : '';
+    return '<span class="' + esc(cls) + '"><span class="cv-name-glow-icon" aria-hidden="true">' + icon + '</span><span' + textCls + '>' + esc(name || '') + '</span></span>';
+  }
+
+  function applyGlowNameToElement(el, role, rank) {
+    if (!el) return;
+    var tier = resolveAvatarTier(role, rank);
+    var icon = TIER_NAME_ICONS[tier] || '🌱';
+    var rawText = el.dataset.cvRawName || el.textContent || '';
+    el.dataset.cvRawName = rawText;
+    el.classList.remove(
+      'cv-name-glow-admin', 'cv-name-glow-bronze', 'cv-name-glow-silver',
+      'cv-name-glow-gold', 'cv-name-glow-platinum', 'cv-name-glow-diamond', 'cv-name-glow-legend'
+    );
+    el.classList.add('cv-name-glow', 'cv-name-glow-' + tier);
+    var textCls = SHIMMER_NAME_TIERS.has(tier) ? ' class="text-gold-shimmer"' : '';
+    el.innerHTML = '<span class="cv-name-glow-icon" aria-hidden="true">' + icon + '</span><span' + textCls + '>' + esc(rawText) + '</span>';
+  }
+
+  function getBannerUrl(role, rank) {
+    return '/images/tet/banners/' + resolveAvatarTier(role, rank) + '.png';
+  }
+
+  var TET_STICKER_IDS = new Set([
+    'xin-chao', 'xuat-sac', 'tet-dong-day', 'nhan-li-xi',
+    'xem-chung', 'tha-tim', 'cuoi-be-bung', 'hong-phim-moi',
+    'xuan-phat-tai', 'me-ly', 'cay-phim-tet', 'van-su-nhu-y'
+  ]);
+
+  function renderCommentRichText(text, small) {
+    var escaped = esc(text || '');
+    var cls = small ? 'cv-comment-sticker cv-comment-sticker--sm' : 'cv-comment-sticker';
+    return escaped.replace(/\[tet:([a-z0-9-]+)\]/gi, function (match, rawId) {
+      var id = String(rawId || '').toLowerCase();
+      if (!TET_STICKER_IDS.has(id)) return match;
+      return '<img class="' + cls + '" src="/images/tet/stickers/' + id + '.png" alt="" loading="lazy" />';
+    });
+  }
+
+  window.CineVietAvatarFrame = {
+    tierFor: resolveAvatarTier,
+    html: renderFramedAvatarHtml,
+    applyToElement: applyAvatarFrameToElement,
+    nameHtml: renderGlowNameHtml,
+    applyNameGlow: applyGlowNameToElement,
+    bannerUrl: getBannerUrl,
+    renderStickers: renderCommentRichText
+  };
+
   function getClientPlatformInfo() {
     try {
       var navPlat = String(navigator.userAgentData?.platform || navigator.platform || '').toLowerCase();
@@ -117,11 +240,11 @@
   // --------------------------------------------------------------------------
   var CURATED_TOPICS = [
     {
-      badge: 'Mùa Lễ Hội',
-      title: 'Phim Giáng Sinh & Gia Đình',
-      cta: 'Ấm áp đêm đông →',
-      href: '/kham-pha?keyword=Gi%C3%A1ng%20Sinh',
-      gradient: 'linear-gradient(135deg, #065F46 0%, #0F172A 100%)'
+      badge: 'Tết 2027',
+      title: 'Phim Tết & Gia Đình',
+      cta: 'Sum vầy đầu xuân →',
+      href: '/kham-pha?keyword=T%E1%BA%BFt',
+      gradient: 'linear-gradient(135deg, #991B1B 0%, #2A080C 100%)'
     },
     {
       badge: 'K-Drama',
@@ -236,17 +359,18 @@
           commentsRail.innerHTML = topComments.slice(0, 4).map(function (c) {
             var link = mobilePrefix ? '/mobile/chi-tiet.html?slug=' + encodeURIComponent(c.movie_slug) : '/phim/' + encodeURIComponent(c.movie_slug);
             var badges = renderBadgesHtml(c.user_role, c.user_rank, false);
+            var tier = resolveAvatarTier(c.user_role, c.user_rank);
             return (
-              '<a class="cv-hub-comment-card" href="' + esc(link) + '">' +
+              '<a class="cv-hub-comment-card cv-comment-banner-card cv-banner-tier-' + tier + '" href="' + esc(link) + '">' +
                 '<div>' +
                   '<div class="cv-hub-comment-user">' +
-                    '<img src="' + esc(safeUrl(c.user_avatar || '/images/avatar-default.svg')) + '" alt="">' +
+                    renderFramedAvatarHtml(c.user_avatar || '/images/avatar-default.svg', c.user_name, '', c.user_role, c.user_rank, 'sm') +
                     '<div style="min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:4px;">' +
-                      '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:120px;">' + esc(c.user_name) + '</span>' +
+                      renderGlowNameHtml(c.user_name, c.user_role, c.user_rank) +
                       badges +
                     '</div>' +
                   '</div>' +
-                  '<p class="cv-hub-comment-text" style="margin-top:8px;">“' + esc(c.content) + '”</p>' +
+                  '<p class="cv-hub-comment-text" style="margin-top:8px;">' + renderCommentRichText(c.content, true) + '</p>' +
                 '</div>' +
                 '<div class="cv-hub-comment-footer">' +
                   '<span class="cv-hub-comment-movie">' + esc(c.movie_name) + '</span>' +
@@ -293,13 +417,13 @@
             var badges = renderBadgesHtml(c.user_role, c.user_rank, false);
             return (
               '<a class="cv-hub-row" href="' + esc(href) + '" style="align-items:flex-start;">' +
-                '<img src="' + esc(safeUrl(c.user_avatar || '/images/avatar-default.svg')) + '" alt="" style="width:28px;height:28px;border-radius:50%;object-fit:cover;flex-shrink:0;margin-top:2px;">' +
+                renderFramedAvatarHtml(c.user_avatar || '/images/avatar-default.svg', c.user_name, '', c.user_role, c.user_rank, 'sm') +
                 '<div class="cv-hub-row-info">' +
                   '<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">' +
-                    '<span class="cv-hub-row-title" style="max-width:110px;">' + esc(c.user_name) + '</span>' +
+                    renderGlowNameHtml(c.user_name, c.user_role, c.user_rank, 'cv-hub-row-title') +
                     badges +
                   '</div>' +
-                  '<div style="font-size:12px;color:#CBD5E1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;">“' + esc(c.content) + '”</div>' +
+                  '<div style="font-size:12px;color:#CBD5E1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;">' + renderCommentRichText(c.content, true) + '</div>' +
                   '<div class="cv-hub-row-sub" style="color:#FBBF24;margin-top:1px;">' + esc(c.movie_name) + '</div>' +
                 '</div>' +
               '</a>'
@@ -539,16 +663,16 @@
           : '';
         return (
           '<div class="cv-chat-item' + (isAdmin ? ' cv-chat-item--admin' : '') + '">' +
-            '<img class="cv-chat-avatar" src="' + esc(safeUrl(m.userAvatar || '/images/avatar-default.svg')) + '" alt="">' +
+            renderFramedAvatarHtml(m.userAvatar || '/images/avatar-default.svg', m.userName, 'cv-chat-avatar', m.userRole, m.userRank, 'sm') +
             '<div class="cv-chat-body">' +
               '<div class="cv-chat-meta">' +
                 '<div class="cv-chat-author-wrap">' +
-                  '<span class="cv-chat-author">' + esc(m.userName) + '</span>' +
+                  renderGlowNameHtml(m.userName, m.userRole, m.userRank, 'cv-chat-author') +
                   badges +
                 '</div>' +
                 '<span class="cv-chat-time">' + esc(m.time || '') + '</span>' +
               '</div>' +
-              '<p class="cv-chat-text">' + esc(m.text) + '</p>' +
+              '<p class="cv-chat-text">' + renderCommentRichText(m.text, true) + '</p>' +
               watchBadge +
             '</div>' +
           '</div>'
@@ -749,7 +873,7 @@
     '🔥 Siêu phẩm 10/10!',
     '🍿 Cuốn từ tập đầu',
     '😭 Cảm động rơi nước mắt',
-    '🎄 Hợp không khí Giáng Sinh',
+    '🧧 Hợp không khí Tết',
     '🎬 Kịch bản quá đỉnh!'
   ];
 

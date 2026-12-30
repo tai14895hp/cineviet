@@ -11,12 +11,12 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import live.cineviet.tv.ui.theme.CineVietRed
+import live.cineviet.tv.ui.theme.TvGold
 
 @Composable
 fun TvLoadingSpinner(
     modifier: Modifier = Modifier,
-    color: Color = CineVietRed,
+    color: Color = TvGold,
     size: Dp = 48.dp,
     strokeWidth: Dp = 4.dp
 ) {

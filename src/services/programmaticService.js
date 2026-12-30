@@ -166,6 +166,7 @@ class ProgrammaticService {
           this.bySource.get(entry.source).push(entry);
         }
       }
+      this.studio = require('./seoStudio').optimize([...this.entries.values()], process.env.SEO_AUTO_FIX !== '0');
       this.loaded = true;
       console.log(`[ProgrammaticService] Loaded ${this.entries.size} programmatic routes from ${path.basename(resolved)}`);
     } catch (err) {

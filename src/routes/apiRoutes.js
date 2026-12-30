@@ -1467,19 +1467,50 @@ router.post('/admin/reports/:id/status', async (req, res) => {
 // Admin: Moderation comments
 
 router.get('/admin/comments', async (req, res) => {
-
   try {
-
-    const comments = await dbService.getAllComments();
-
-    res.json({ status: true, data: comments });
-
+    const [db, home] = await Promise.all([
+      dbService.read(),
+      kkphimService.getHomeData().catch(() => ({}))
+    ]);
+    const movieNameMap = new Map();
+    for (const arr of Object.values(home || {})) {
+      if (!Array.isArray(arr)) continue;
+      for (const m of arr) {
+        if (m && m.slug && m.name && !movieNameMap.has(m.slug)) {
+          movieNameMap.set(m.slug, m.name);
+        }
+      }
+    }
+    for (const item of [...(db.history || []), ...(db.watchlist || [])]) {
+      if (item && item.movie_slug && item.movie_name && !movieNameMap.has(item.movie_slug)) {
+        movieNameMap.set(item.movie_slug, item.movie_name);
+      }
+    }
+    const comments = db.comments || [];
+    const missingSlugs = [...new Set(comments.map(c => c && c.movie_slug).filter(s => s && !movieNameMap.has(s)))].slice(0, 15);
+    if (missingSlugs.length > 0) {
+      await Promise.all(missingSlugs.map(async slug => {
+        try {
+          const detail = await kkphimService.getMovieDetail(slug);
+          if (detail?.movie?.name) movieNameMap.set(slug, detail.movie.name);
+        } catch (_) {}
+      }));
+    }
+    const usersById = new Map((db.users || []).map(u => [u.id, u]));
+    const activityIndex = userRankService.createActivityIndex(db);
+    const enriched = comments.map(c => {
+      const owner = c.user_id ? usersById.get(c.user_id) : null;
+      return {
+        ...c,
+        movie_name: c.movie_name || movieNameMap.get(c.movie_slug) || c.movie_slug,
+        user_role: owner?.role === 'admin' ? 'admin' : 'user',
+        user_rank: owner ? userRankService.rankForUser(db, owner, activityIndex) : null
+      };
+    });
+    res.json({ status: true, data: enriched });
   } catch (err) {
-
     res.status(500).json({ status: false, message: 'Lỗi tải danh sách bình luận' });
-
   }
-
 });
 
 
@@ -3992,6 +4023,133 @@ router.post('/auth/tv/authorize', requireAuth, async (req, res) => {
 });
 
 
+
+// --- Tết Đinh Mùi 2027: Lì Xì Đầu Năm (+XP hằng ngày + Gợi ý phim may mắn) ---
+const TET_WISHES = [
+  'Chúc bạn năm Đinh Mùi 2027 vạn sự hanh thông, cày phim xuyên Tết không lo giật lag!',
+  'Khai xuân rộn ràng, chúc bạn một năm bình an, tài lộc đầy nhà và xem phim thật đã!',
+  'An khang thịnh vượng — chúc bạn năm mới thăng hạng Huyền Thoại trên CineViet!',
+  'Năm mới Đinh Mùi phát tài phát lộc, tối nào cũng có phim hay để chill cùng gia đình!',
+  'Chúc bạn sức khỏe dồi dào, niềm vui ngập tràn và bội thu XP đầu năm!'
+];
+const TET_LIXI_XP_POOL = [10, 10, 15, 15, 20, 25, 30, 50];
+
+function getVietnamDateKey() {
+  return new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+async function pickLuckyTetMovie() {
+  try {
+    const data = await kkphimService.getHomeData();
+    const buckets = [
+      data?.spotlights,
+      data?.latest,
+      data?.trending,
+      data?.phimLe,
+      data?.phimBo,
+      data?.series,
+      data?.single
+    ];
+    const seen = new Set();
+    const pool = [];
+    for (const list of buckets) {
+      if (!Array.isArray(list)) continue;
+      for (const item of list) {
+        if (!item || !item.slug || seen.has(item.slug)) continue;
+        seen.add(item.slug);
+        const rawImg = item.poster_url || item.thumb_url || '';
+        const poster = rawImg && /^https?:\/\//i.test(rawImg)
+          ? rawImg
+          : (rawImg ? `https://phimimg.com/${rawImg.replace(/^\/+/, '')}` : '');
+        pool.push({
+          slug: item.slug,
+          name: item.name || item.slug,
+          origin_name: item.origin_name || '',
+          poster_url: poster,
+          year: item.year || '2027',
+          quality: item.quality || 'FHD',
+          lang: item.lang || 'Vietsub'
+        });
+      }
+    }
+    if (pool.length > 0) {
+      return pool[Math.floor(Math.random() * pool.length)];
+    }
+  } catch (_) {}
+  return null;
+}
+
+router.get('/tet/lixi/status', async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  res.vary('Cookie');
+  res.vary('Authorization');
+  const today = getVietnamDateKey();
+  if (!req.user) {
+    return res.json({ status: true, loggedIn: false, claimedToday: false, today });
+  }
+  try {
+    const db = await dbService.read();
+    const dbUser = (db.users || []).find(u => u.id === req.user.id);
+    const claimedToday = Boolean(dbUser && dbUser.tet_lixi_last_date === today);
+    const lastXp = claimedToday ? Math.max(0, Number(dbUser.tet_lixi_last_xp) || 0) : 0;
+    return res.json({
+      status: true,
+      loggedIn: true,
+      claimedToday,
+      lastXp,
+      today,
+      rank: userRankService.rankForUser(db, dbUser || req.user)
+    });
+  } catch (err) {
+    return res.status(500).json({ status: false, message: 'Lỗi kiểm tra lì xì', error: err.message });
+  }
+});
+
+router.post('/tet/lixi/open', async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  res.vary('Cookie');
+  res.vary('Authorization');
+  try {
+    const today = getVietnamDateKey();
+    const wish = TET_WISHES[Math.floor(Math.random() * TET_WISHES.length)];
+    const movie = await pickLuckyTetMovie();
+
+    if (!req.user) {
+      return res.json({
+        status: true,
+        loggedIn: false,
+        alreadyClaimed: false,
+        xpGained: 0,
+        today,
+        wish,
+        movie
+      });
+    }
+
+    const rolledXp = TET_LIXI_XP_POOL[Math.floor(Math.random() * TET_LIXI_XP_POOL.length)];
+    const claim = await dbService.claimTetLixi(req.user.id, today, rolledXp);
+    if (!claim.ok) {
+      return res.status(404).json({ status: false, message: claim.error || 'Không thể mở lì xì' });
+    }
+
+    const db = await dbService.read();
+    const dbUser = (db.users || []).find(u => u.id === req.user.id);
+    const rank = userRankService.rankForUser(db, dbUser || req.user);
+
+    return res.json({
+      status: true,
+      loggedIn: true,
+      alreadyClaimed: claim.alreadyClaimed,
+      xpGained: claim.xpGained,
+      today,
+      rank,
+      wish,
+      movie
+    });
+  } catch (err) {
+    return res.status(500).json({ status: false, message: 'Lỗi mở lì xì', error: err.message });
+  }
+});
 
 module.exports = router;
 

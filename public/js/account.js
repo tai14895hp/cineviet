@@ -57,9 +57,32 @@ document.addEventListener('DOMContentLoaded', async () => {
     const vipBadge = document.getElementById('profile-vip-badge');
     const createdDisplay = document.getElementById('profile-created-display');
 
+    const applyTetProfileDecor = () => {
+      if (!window.CineVietAvatarFrame) return false;
+      if (nameDisplay) {
+        window.CineVietAvatarFrame.applyNameGlow?.(nameDisplay, user.role, user.rank);
+      }
+      if (avatarImg) {
+        window.CineVietAvatarFrame.applyToElement(avatarImg, user.role, user.rank, 'lg');
+        const heroSection = avatarImg.closest('section');
+        if (heroSection && window.CineVietAvatarFrame.tierFor) {
+          const tier = window.CineVietAvatarFrame.tierFor(user.role, user.rank);
+          heroSection.classList.add('cv-profile-banner-card', `cv-banner-tier-${tier}`);
+        }
+      }
+      return true;
+    };
+
     if (nameDisplay) nameDisplay.innerText = user.name;
     if (emailDisplay) emailDisplay.innerText = user.email;
     if (avatarImg && typeof user.avatar === 'string' && /^(https?:\/\/|\/(?!\/))/.test(user.avatar)) avatarImg.src = user.avatar;
+    if (!applyTetProfileDecor()) {
+      let tries = 0;
+      const timer = setInterval(() => {
+        tries++;
+        if (applyTetProfileDecor() || tries > 30) clearInterval(timer);
+      }, 100);
+    }
     if (createdDisplay) {
       const dateStr = user.created_at ? new Date(user.created_at).toLocaleDateString('vi-VN') : '15/01/2023';
       createdDisplay.textContent = `Gia nhập CineViet từ: ${dateStr}`;

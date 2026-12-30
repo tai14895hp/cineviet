@@ -357,12 +357,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     if (items.length === 0) {
       gridContainer.innerHTML = `
-        <div class="col-span-full py-20 flex flex-col items-center justify-center gap-3 text-center text-on-surface-variant">
-          <span class="material-symbols-outlined text-[64px] text-surface-variant">search_off</span>
-          <h3 class="font-headline-sm text-on-surface font-bold">Không tìm thấy bộ phim nào phù hợp</h3>
-          <p class="font-body-md text-on-surface-variant">Thử tên tiếng Việt không dấu, tên gốc hoặc bỏ bớt bộ lọc. Không tự thay bằng phim không liên quan.</p>
-          <button type="button" data-search-action="relax" class="px-4 py-2 rounded bg-surface-container-high">Bỏ bộ lọc, giữ từ khóa</button>
-          <button type="button" data-search-action="retry" class="px-4 py-2 rounded bg-primary-container text-white">Thử lại</button>
+        <div class="col-span-full cv-tet-empty-box">
+          <img src="/images/tet/empty-tet-2027.png" alt="Không tìm thấy phim" />
+          <h3 class="text-xl font-semibold tracking-wide text-[#F5C542]">Chưa có phim phù hợp lúc này</h3>
+          <p class="max-w-md text-sm text-[#FFF6E0]/75">Thử tên tiếng Việt không dấu, tên gốc hoặc bỏ bớt bộ lọc để xem các tựa phim khác.</p>
+          <div class="mt-3 flex flex-wrap justify-center gap-3">
+            <button type="button" data-search-action="relax" class="cv-tet-btn-gold">Bỏ bộ lọc, giữ từ khóa</button>
+            <button type="button" data-search-action="retry" class="cv-tet-btn-outline">Thử lại</button>
+          </div>
         </div>
       `;
       return;
