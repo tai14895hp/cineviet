@@ -1,6 +1,6 @@
 {
-  "version": "1.0.18",
-  "notes": "• Phiên bản CineViet Desktop v1.0.18 (Tauri v2 + Rust)\n• Hỗ trợ tìm kiếm Short Phim và đồng bộ lịch sử xem đa nền tảng\n• Menu & khay hệ thống (F11 toàn màn hình, xóa cache WebView, kiểm tra cập nhật)\n• Tự động chặn tab popup quảng cáo từ player nhúng",
+  "version": "1.0.19",
+  "notes": "• Phiên bản CineViet Desktop v1.0.19 (Tauri v2 + Rust)\n• Giao diện Tết Đinh Mùi 2027 đồng bộ toàn diện và logo mới\n• Hỗ trợ tìm kiếm Short Phim và đồng bộ lịch sử xem đa nền tảng\n• Tự động chặn tab popup quảng cáo từ player nhúng",
   "windows_url": "https://github.com/tai14895hp/cineviet/releases/download/latest/CineViet-Desktop-Setup-Windows-x64.exe",
   "macos_url": "https://github.com/tai14895hp/cineviet/releases/download/latest/CineViet-Desktop-macOS.dmg",
   "linux_url": "https://github.com/tai14895hp/cineviet/releases/download/latest/CineViet-Desktop-Linux-x64.AppImage"

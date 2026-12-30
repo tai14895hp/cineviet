@@ -388,9 +388,10 @@ body.cv-tet-top-bar .cv-tet-corner {
 /* Câu đối Tết treo đối xứng 2 bên mép màn hình PC */
 .cv-tet-scroll {
   position: fixed;
-  top: 268px;
-  width: 102px;
-  height: auto;
+  top: 256px;
+  width: 84px;
+  height: 238px;
+  object-fit: contain;
   z-index: 36;
   pointer-events: none;
   user-select: none;
@@ -399,21 +400,22 @@ body.cv-tet-top-bar .cv-tet-corner {
   animation: cv-scroll-sway 6.4s ease-in-out infinite;
 }
 .cv-tet-scroll--left {
-  left: 10px;
+  left: 6px;
 }
 .cv-tet-scroll--right {
-  right: 10px;
+  right: 6px;
   animation-delay: -2.6s;
 }
-@media (max-width: 1480px) {
+@media (max-width: 1520px) {
   .cv-tet-scroll {
-    width: 72px;
-    top: 238px;
+    width: 68px;
+    height: 192px;
+    top: 236px;
   }
-  .cv-tet-scroll--left { left: 6px; }
-  .cv-tet-scroll--right { right: 6px; }
+  .cv-tet-scroll--left { left: 4px; }
+  .cv-tet-scroll--right { right: 4px; }
 }
-@media (max-width: 1279px) {
+@media (max-width: 1320px) {
   .cv-tet-scroll {
     display: none !important;
   }
