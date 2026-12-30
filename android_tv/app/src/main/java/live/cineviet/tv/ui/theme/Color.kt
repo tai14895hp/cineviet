@@ -20,7 +20,7 @@ val TvFrostBorder = Color(0x38F5C542)      // Subtle Gold Hairline
 // Text Colors
 val TvOnSurface = Color(0xFFFFF6E0)
 val TvOnSurfaceVariant = Color(0xFFF5DFB0)
-val TvOnSurfaceMuted = Color(0xFFC9A97E)
+val TvOnSurfaceMuted = Color(0xFFD8BC94)
 
 // Festive Accents
 val TvGold = Color(0xFFF5C542)             // Tết Gold

@@ -107,8 +107,9 @@ function createAuthService({ db = dbService, now = Date.now, allowTestFixtures =
   async function authMiddleware(req, res, next) {
     try {
       const authorization = req.headers.authorization;
-      const isBearer = typeof authorization === 'string' && authorization.startsWith('Bearer ');
-      const token = isBearer ? authorization.slice(7) : req.cookies?.token;
+      const bearerToken = typeof authorization === 'string' && authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
+      const isBearer = Boolean(bearerToken);
+      const token = isBearer ? bearerToken : req.cookies?.token;
       const payload = verifyToken(token);
       if (payload) {
         const data = await db.getRawDatabase();

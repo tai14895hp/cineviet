@@ -22,7 +22,7 @@ class AppTheme {
   // Typography Colors
   static const Color textPrimary = Color(0xFFFFF6E0);
   static const Color textSecondary = Color(0xFFF5DFB0);
-  static const Color textMuted = Color(0xFFC9A97E);
+  static const Color textMuted = Color(0xFFD8BC94);
 
   // Gradients
   static const LinearGradient primaryGradient = LinearGradient(

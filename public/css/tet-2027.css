@@ -4,18 +4,19 @@
    ========================================================================== */
 
 :root {
-  --cv-tet-bg: #120305;
-  --cv-tet-midnight: #1a0407;
-  --cv-tet-card: #22070b;
-  --cv-tet-elevated: #2d090f;
-  --cv-tet-modal: #380b13;
+  --cv-tet-bg: #160407;
+  --cv-tet-midnight: #1e070c;
+  --cv-tet-card: #270a10;
+  --cv-tet-elevated: #310d14;
+  --cv-tet-modal: #3d111a;
   --cv-tet-crimson: #7a0c1a;
-  --cv-tet-red: #e50914;
-  --cv-tet-gold: #ffd700;
+  --cv-tet-red: #d91e2a;
+  --cv-tet-gold: #f5c542;
   --cv-tet-amber: #fbbf24;
-  --cv-tet-cream: #f5e6cc;
-  --cv-tet-border: rgba(251, 191, 36, 0.22);
-  --cv-tet-border-hover: rgba(255, 215, 0, 0.6);
+  --cv-tet-cream: #fff6e0;
+  --cv-tet-muted: #d8bc94;
+  --cv-tet-border: rgba(245, 197, 66, 0.24);
+  --cv-tet-border-hover: rgba(245, 197, 66, 0.65);
 }
 
 html.dark,
@@ -1613,4 +1614,14 @@ body.cv-tv-tet .art-video-player .art-progress-indicator {
 
 body.cv-tv-tet #tv-hud {
   background: linear-gradient(to top, rgba(22, 4, 7, 0.94) 0%, transparent 45%, rgba(22, 4, 7, 0.82) 100%) !important;
+}
+
+/* Warm high-contrast secondary text across Web PC & Mobile */
+body.cv-tet-2027 .text-on-surface-variant {
+  color: #e8d2ab !important;
+}
+
+body.cv-tet-2027 .text-slate-400,
+body.cv-tet-2027 .text-gray-400 {
+  color: var(--cv-tet-muted) !important;
 }
