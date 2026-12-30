@@ -436,7 +436,9 @@ class _ShortPosterImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final initial = primaryUrl.isNotEmpty ? primaryUrl : fallbackUrl;
+    final resolvedPrimary = resolveShortflixUrl(primaryUrl);
+    final resolvedFallback = resolveShortflixUrl(fallbackUrl);
+    final initial = resolvedPrimary.isNotEmpty ? resolvedPrimary : resolvedFallback;
     if (initial.isEmpty) return _placeholder();
 
     return CachedNetworkImage(
@@ -445,9 +447,9 @@ class _ShortPosterImage extends StatelessWidget {
       memCacheWidth: 320,
       placeholder: (_, __) => Container(color: AppTheme.card),
       errorWidget: (_, __, ___) {
-        if (fallbackUrl.isNotEmpty && fallbackUrl != initial) {
+        if (resolvedFallback.isNotEmpty && resolvedFallback != initial) {
           return CachedNetworkImage(
-            imageUrl: fallbackUrl,
+            imageUrl: resolvedFallback,
             fit: BoxFit.cover,
             memCacheWidth: 320,
             errorWidget: (_, __, ___) => _placeholder(),

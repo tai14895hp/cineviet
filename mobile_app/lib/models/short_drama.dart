@@ -64,8 +64,8 @@ class ShortDramaItem {
     return ShortDramaItem(
       slug: (json['slug'] ?? '').toString().trim(),
       name: (json['name'] ?? json['slug'] ?? 'Short Phim').toString().trim(),
-      posterUrl: (json['poster_url'] ?? '').toString().trim(),
-      posterFallbackUrl: (json['poster_fallback_url'] ?? '').toString().trim(),
+      posterUrl: resolveShortflixUrl((json['poster_url'] ?? '').toString()),
+      posterFallbackUrl: resolveShortflixUrl((json['poster_fallback_url'] ?? '').toString()),
       description: (json['description'] ?? '').toString().trim(),
       episodeCountHint: hint is int ? hint : int.tryParse(hint?.toString() ?? ''),
     );
@@ -126,7 +126,7 @@ class ShortEpisode {
       episode: ep < 1 ? 1 : ep,
       videoId: (json['video_id'] ?? '').toString(),
       title: (json['title'] ?? 'Tập $ep').toString(),
-      thumbnailUrl: (json['thumbnail_url'] ?? '').toString().trim(),
+      thumbnailUrl: resolveShortflixUrl((json['thumbnail_url'] ?? '').toString()),
     );
   }
 }
