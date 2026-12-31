@@ -98,18 +98,24 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupCinemaAndTheaterModes();
 
   // Web Fullscreen (Pseudo-fullscreen) Controller for Responsive/Mobile Player
+  // Resolve the active server from movieData: `servers` was never in scope and
+  // threw ReferenceError, blanking every iframe player before it could mount.
+  function activeServerEntry() {
+    return movieData?.episodes?.[activeServerIndex] || null;
+  }
+
   function isSongNguActive() {
-    const s = servers[activeServerIndex];
+    const s = activeServerEntry();
     const sName = (s?.server_name || '').toLowerCase();
     const linkEmbed = currentEpisode?.link_embed || '';
     return linkEmbed.includes('/embed/vicdn/') || linkEmbed.includes('vicdn.cc') || sName.includes('song ngữ') || sName.includes('vicdn') || Boolean(s?.is_song_ngu) || String(s?.sub || '').toLowerCase() === 'multisub';
   }
 
   function isNguonCActive() {
-    const s = servers[activeServerIndex];
+    const s = activeServerEntry();
     const sName = (s?.server_name || '').toLowerCase();
     const linkEmbed = currentEpisode?.link_embed || '';
-    return Boolean(s?.is_nguonc || s?.server_type === 'nguonc' || sName.includes('nguonc') || linkEmbed.includes('streamc') || linkEmbed.includes('nguonc'));
+    return Boolean(s?.is_nguonc || s?.server_type === 'nguonc' || sName === 'nc' || sName.includes('nguonc') || linkEmbed.includes('streamc') || linkEmbed.includes('nguonc'));
   }
 
   // Helper: Lock orientation to landscape across mobile browsers
@@ -505,13 +511,26 @@ document.addEventListener('DOMContentLoaded', async () => {
   initWatchParty();
 
   // Load Movie Details
+  const loadMovieDetail = async () => {
+    let lastError;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        return await API.getMovieDetail(slug);
+      } catch (err) {
+        lastError = err;
+        if (attempt === 0) await new Promise(resolve => setTimeout(resolve, 800));
+      }
+    }
+    throw lastError;
+  };
   try {
     console.log('[CineViet] Fetching movie for watch player, slug:', slug);
-    [movieData, user] = await Promise.all([API.getMovieDetail(slug), API.getMe()]);
+    // Session lookup must never block playback: a 429/5xx on /auth/me used to abort the whole watch page.
+    [movieData, user] = await Promise.all([loadMovieDetail(), API.getMe().catch(() => null)]);
     if (movieData && window.EpisodeSources) movieData.episodes = (movieData.episodes || []).map(server => ({ ...server, server_data: EpisodeSources.playable(server) }));
     if (window.PlayerPreferences) {
       playbackPreferences = PlayerPreferences.create({ user, api: API });
-      await playbackPreferences.load();
+      await playbackPreferences.load().catch(() => {});
     }
     if (!movieData || !movieData.movie) {
       if (window.showToast) window.showToast('Không tìm thấy tập phim', 'error');
@@ -1758,15 +1777,29 @@ document.addEventListener('DOMContentLoaded', async () => {
     iframe.allowFullscreen = true;
     iframe.setAttribute('allowfullscreen', 'true');
     iframe.setAttribute('webkitallowfullscreen', 'true');
+    const resolvedEmbedUrl = safeUrl(ep.link_embed, 'about:blank');
+    // No sandbox here: third-party players (NguonC/streamc, playembed) refuse to play when
+    // popups are blocked — they report "Khong tai duoc thu vien quang cao" and pause the video.
     container.appendChild(iframe);
+    const helpEl = document.getElementById('embed-player-help');
+    if (helpEl) {
+      if (isNguonCActive()) {
+        helpEl.hidden = false;
+        helpEl.className = 'w-full rounded-xl border border-[#F5C542]/30 bg-[#270A10] px-4 py-2.5 text-xs text-[#F5DFB0] flex flex-wrap items-center justify-between gap-2';
+        helpEl.innerHTML = '<span>Server NguonC dùng quảng cáo để mở khóa phát phim. Nếu trình phát báo chặn thư viện quảng cáo (Khiên Cốc Cốc / AdBlock), hãy tắt chặn cho trang này hoặc chọn server <strong>KKPhim / ViCDN / VodPhim</strong>.</span>';
+      } else {
+        helpEl.hidden = true;
+        helpEl.innerHTML = '';
+      }
+    }
     const updateEmbedStatus = PlayerUX.createStatus(container, {
-      embedHelpContainer: document.getElementById('embed-player-help'),
+      embedHelpContainer: helpEl,
       retry: () => loadEpisode(ep),
       changeServer: () => document.getElementById('server-pills-container')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
     });
     iframe.title = `Trình phát ${movieData.movie.name}`;
     const embedSession = PlayerUX.createEmbedSession({
-      iframe, url: safeUrl(ep.link_embed, 'about:blank'), onState: updateEmbedStatus,
+      iframe, url: resolvedEmbedUrl, onState: updateEmbedStatus,
       onFailure: message => offerRecovery(ep, savedTime, 'embed', message)
     });
     const onEmbedMessage = (ev) => {

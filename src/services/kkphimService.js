@@ -582,9 +582,10 @@ class KKPhimService {
         }
       }
 
-      // 2. Fetch KKPhim detail
+      // 2. Fetch KKPhim detail. The upstream regularly answers in 4-6s; a 5s abort
+      // forced a slow fallback chain and surfaced as "Không thể tải thông tin phim".
       try {
-        data = await this.fetchJson(`/phim/${slug}`);
+        data = await this.fetchJson(`/phim/${slug}`, { timeout: 12000 });
       } catch (err) {
         // Fallback 1: check if slug exists directly in ViCDN
         const viCdnDirect = await vicdnService.getMovieDetail(slug);
@@ -681,72 +682,66 @@ class KKPhimService {
       });
       const maxPrimaryEpCount = Math.max(0, ...episodes.map(s => s.server_data?.length || 0));
 
-      // Merge ViCDN Bilingual Server if available!
-      try {
-        const bilingualServer = await vicdnService.getBilingualServer(movie);
-        if (bilingualServer && bilingualServer.server_data && bilingualServer.server_data.length > 0) {
-          episodes.push(bilingualServer);
+      // Merge secondary providers and related movies in parallel: sequential awaits
+      // could add 10-15s to every cold detail request.
+      const relatedPromise = (movie.category && movie.category[0])
+        ? this.fetchJson(`/v1/api/the-loai/${movie.category[0].slug}?page=1&limit=8`, { timeout: 5000 }).catch(() => null)
+        : Promise.resolve(null);
+      const [bilingualResult, nguoncResult, vpResult, catRes] = await Promise.all([
+        vicdnService.getBilingualServer(movie).catch(vicdnErr => {
+          console.warn(`[ViCDN] Error merging bilingual server for ${slug}:`, vicdnErr.message);
+          return null;
+        }),
+        nguoncService.getNguoncServers(movie).catch(nguoncErr => {
+          console.warn(`[NguonC] Error merging servers for ${slug}:`, nguoncErr.message);
+          return [];
+        }),
+        (vodphimService && typeof vodphimService.getVodphimServers === 'function')
+          ? vodphimService.getVodphimServers(movie, maxPrimaryEpCount).catch(vpErr => {
+              console.warn(`[VodPhim] Error merging servers for ${slug}:`, vpErr.message);
+              return [];
+            })
+          : Promise.resolve([]),
+        relatedPromise
+      ]);
+
+      if (bilingualResult && bilingualResult.server_data && bilingualResult.server_data.length > 0) {
+        episodes.push(bilingualResult);
+        movie.has_song_ngu = true;
+        if (!movie.lang.toLowerCase().includes('song ngữ')) {
+          movie.lang = `${movie.lang} + Song Ngữ`;
+        }
+        console.log(`[KKPhim+ViCDN] Attached Bilingual Server to "${movie.name}" (${bilingualResult.server_data.length} episodes)`);
+      }
+
+      if (Array.isArray(nguoncResult) && nguoncResult.length > 0) {
+        episodes.push(...nguoncResult);
+        if (nguoncResult.some(s => s.is_song_ngu || String(s.sub || '').trim().toLowerCase() === 'multisub')) {
           movie.has_song_ngu = true;
           if (!movie.lang.toLowerCase().includes('song ngữ')) {
-            movie.lang = `${movie.lang} + Song Ngữ`;
+            movie.lang = movie.lang ? `${movie.lang} + Song Ngữ` : 'Song Ngữ';
           }
-          console.log(`[KKPhim+ViCDN] Attached Bilingual Server to "${movie.name}" (${bilingualServer.server_data.length} episodes)`);
         }
-      } catch (vicdnErr) {
-        console.warn(`[ViCDN] Error merging bilingual server for ${slug}:`, vicdnErr.message);
+        console.log(`[KKPhim+NguonC] Attached ${nguoncResult.length} NguonC server(s) to "${movie.name}"`);
       }
 
-      // Merge NguonC Server(s) if available!
-      try {
-        const nguoncServers = await nguoncService.getNguoncServers(movie);
-        if (Array.isArray(nguoncServers) && nguoncServers.length > 0) {
-          episodes.push(...nguoncServers);
-          if (nguoncServers.some(s => s.is_song_ngu || String(s.sub || '').trim().toLowerCase() === 'multisub')) {
-            movie.has_song_ngu = true;
-            if (!movie.lang.toLowerCase().includes('song ngữ')) {
-              movie.lang = movie.lang ? `${movie.lang} + Song Ngữ` : 'Song Ngữ';
-            }
+      if (Array.isArray(vpResult) && vpResult.length > 0) {
+        episodes.push(...vpResult);
+        if (vpResult.some(s => s.is_song_ngu || String(s.sub || '').trim().toLowerCase() === 'multisub')) {
+          movie.has_song_ngu = true;
+          if (!movie.lang.toLowerCase().includes('song ngữ')) {
+            movie.lang = movie.lang ? `${movie.lang} + Song Ngữ` : 'Song Ngữ';
           }
-          console.log(`[KKPhim+NguonC] Attached ${nguoncServers.length} NguonC server(s) to "${movie.name}"`);
         }
-      } catch (nguoncErr) {
-        console.warn(`[NguonC] Error merging servers for ${slug}:`, nguoncErr.message);
+        console.log(`[KKPhim+VodPhim] Attached ${vpResult.length} VodPhim server(s) to "${movie.name}"`);
       }
 
-      // Merge VodPhim Server(s) if available (with sub: "multisub" -> Song Ngữ routing)!
-      if (vodphimService && typeof vodphimService.getVodphimServers === 'function') {
-        try {
-          const vpServers = await vodphimService.getVodphimServers(movie, maxPrimaryEpCount);
-          if (Array.isArray(vpServers) && vpServers.length > 0) {
-            episodes.push(...vpServers);
-            if (vpServers.some(s => s.is_song_ngu || String(s.sub || '').trim().toLowerCase() === 'multisub')) {
-              movie.has_song_ngu = true;
-              if (!movie.lang.toLowerCase().includes('song ngữ')) {
-                movie.lang = movie.lang ? `${movie.lang} + Song Ngữ` : 'Song Ngữ';
-              }
-            }
-            console.log(`[KKPhim+VodPhim] Attached ${vpServers.length} VodPhim server(s) to "${movie.name}"`);
-          }
-        } catch (vpErr) {
-          console.warn(`[VodPhim] Error merging servers for ${slug}:`, vpErr.message);
-        }
-      }
-
-      // Fetch related movies (from same primary category)
       let related = [];
-      if (movie.category && movie.category[0]) {
-        try {
-          const catSlug = movie.category[0].slug;
-          const catRes = await this.fetchJson(`/v1/api/the-loai/${catSlug}?page=1&limit=8`);
-          if (catRes.data?.items) {
-            related = catRes.data.items
-              .filter(i => i.slug !== slug)
-              .slice(0, 8)
-              .map(i => this.normalizeMovieItem(i, catRes.data.APP_DOMAIN_CDN_IMAGE));
-          }
-        } catch (e) {
-          // ignore related error
-        }
+      if (catRes?.data?.items) {
+        related = catRes.data.items
+          .filter(i => i.slug !== slug)
+          .slice(0, 8)
+          .map(i => this.normalizeMovieItem(i, catRes.data.APP_DOMAIN_CDN_IMAGE));
       }
 
       const result = { movie, episodes, related };
