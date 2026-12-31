@@ -44,7 +44,7 @@ test('searchNguonC normalizes search results with correct source badge', async (
     assert.equal(results.length, 1);
     const item = results[0];
     assert.equal(item.name, 'Phim Test NguonC');
-    assert.equal(item.slug, 'phim-test-nguonc');
+    assert.equal(item.slug, 'nc-phim-test-nguonc');
     assert.equal(item.source, 'nguonc');
     assert.equal(item.source_name, 'NguonC API');
     assert.equal(item.source_badge, 'NguonC');

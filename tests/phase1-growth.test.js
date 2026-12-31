@@ -24,7 +24,7 @@ test('seoService handles Short Drama detail pages with proper VideoObject Schema
   const meta = seo.metadata(mockReq, mockShort, 'https://cineviet.live');
   assert.equal(meta.detail, true);
   assert.ok(meta.title.includes('Long Tiếng Công Chúa Nhỏ'));
-  assert.ok(meta.title.includes('Phim Ngắn Dọc'));
+  assert.ok(meta.title.includes('Phim Ngắn Full HD'));
   assert.equal(meta.canonical, 'https://cineviet.live/short-phim/test-short-drama');
 
   const jsonLd = seo.buildJsonLd(meta);
