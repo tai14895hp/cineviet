@@ -8,7 +8,7 @@ let movieMatching; try { movieMatching = typeof require === 'function' ? require
   if (origA && origB && origA === origB) return true;
   return false;
 }
-const isCompatibleMovie = (a, b) => movieMatching?.isCompatibleMovie ? movieMatching.isCompatibleMovie(a, b) : fallbackIsCompatible(a, b); const removeAccents = movieMatching?.removeAccents || (str => String(str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]/g, '')); const cleanTitle = movieMatching?.cleanTitle || (str => String(str || ''));
+const isCompatibleMovie = (a, b) => movieMatching?.isCompatibleMovie ? movieMatching.isCompatibleMovie(a, b) : fallbackIsCompatible(a, b); const removeAccents = movieMatching?.removeAccents || (str => String(str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]/g, '')); const cleanTitle = movieMatching?.cleanTitle || (str => String(str || '')); const isAnime = movieMatching?.isAnime || (() => false);
 // CineViet - NguonC Service (Multi-source Streaming Provider)
 // Documentation: https://phim.nguonc.com/api-document
 
@@ -284,6 +284,18 @@ class NguonCService {
     return false;
   }
 
+  async resolveCandidate(movie, candidate) {
+    if (!candidate) return null;
+    let full = candidate;
+    // NguonC list/search payloads omit category metadata; fetch the film detail
+    // before rejecting an anime target that looks non-anime in the summary.
+    if (isAnime(movie) && !candidate.category && candidate.slug) {
+      const info = await this.fetchInfo(candidate.slug);
+      if (info) full = info;
+    }
+    return isCompatibleMovie(movie, full) ? full : null;
+  }
+
   async findMatch(movie) {
     if (!movie) return null;
 
@@ -298,28 +310,28 @@ class NguonCService {
       }
     }
     if (tmdbId && this.moviesByTmdb.has(tmdbId)) {
-      const candidate = this.moviesByTmdb.get(tmdbId);
-      if (isCompatibleMovie(movie, candidate)) return candidate;
+      const candidate = await this.resolveCandidate(movie, this.moviesByTmdb.get(tmdbId));
+      if (candidate) return candidate;
     }
 
     // 2. Direct slug
     const cleanSlug = (movie.slug || '').replace(/^nc-/, '');
     if (cleanSlug && this.moviesBySlug.has(cleanSlug)) {
-      const candidate = this.moviesBySlug.get(cleanSlug);
-      if (isCompatibleMovie(movie, candidate)) return candidate;
+      const candidate = await this.resolveCandidate(movie, this.moviesBySlug.get(cleanSlug));
+      if (candidate) return candidate;
     }
 
     // 3. Origin Name
     if (movie.origin_name) {
       const normOrigin = removeAccents(movie.origin_name);
       if (normOrigin && this.moviesByOriginName.has(normOrigin)) {
-        const candidate = this.moviesByOriginName.get(normOrigin);
-        if (isCompatibleMovie(movie, candidate)) return candidate;
+        const candidate = await this.resolveCandidate(movie, this.moviesByOriginName.get(normOrigin));
+        if (candidate) return candidate;
       }
       const cleanOrigin = removeAccents(cleanTitle(movie.origin_name));
       if (cleanOrigin && this.moviesByOriginName.has(cleanOrigin)) {
-        const candidate = this.moviesByOriginName.get(cleanOrigin);
-        if (isCompatibleMovie(movie, candidate)) return candidate;
+        const candidate = await this.resolveCandidate(movie, this.moviesByOriginName.get(cleanOrigin));
+        if (candidate) return candidate;
       }
     }
 
@@ -327,13 +339,13 @@ class NguonCService {
     if (movie.name) {
       const normName = removeAccents(movie.name);
       if (normName && this.moviesByName.has(normName)) {
-        const candidate = this.moviesByName.get(normName);
-        if (isCompatibleMovie(movie, candidate)) return candidate;
+        const candidate = await this.resolveCandidate(movie, this.moviesByName.get(normName));
+        if (candidate) return candidate;
       }
       const cleanNameStr = removeAccents(cleanTitle(movie.name));
       if (cleanNameStr && this.moviesByName.has(cleanNameStr)) {
-        const candidate = this.moviesByName.get(cleanNameStr);
-        if (isCompatibleMovie(movie, candidate)) return candidate;
+        const candidate = await this.resolveCandidate(movie, this.moviesByName.get(cleanNameStr));
+        if (candidate) return candidate;
       }
     }
 
@@ -342,12 +354,12 @@ class NguonCService {
       const cleanSlugStr = removeAccents(cleanSlug.replace(/-\d{4}$/, '').replace(/-/g, ' '));
       if (cleanSlugStr) {
         if (this.moviesByOriginName.has(cleanSlugStr)) {
-          const candidate = this.moviesByOriginName.get(cleanSlugStr);
-          if (isCompatibleMovie(movie, candidate)) return candidate;
+          const candidate = await this.resolveCandidate(movie, this.moviesByOriginName.get(cleanSlugStr));
+          if (candidate) return candidate;
         }
         if (this.moviesByName.has(cleanSlugStr)) {
-          const candidate = this.moviesByName.get(cleanSlugStr);
-          if (isCompatibleMovie(movie, candidate)) return candidate;
+          const candidate = await this.resolveCandidate(movie, this.moviesByName.get(cleanSlugStr));
+          if (candidate) return candidate;
         }
       }
     }
@@ -357,17 +369,17 @@ class NguonCService {
       for (const alt of movie.alternative_names) {
         const normAlt = removeAccents(alt);
         if (normAlt) {
-          const c1 = this.moviesByOriginName.get(normAlt);
-          if (c1 && isCompatibleMovie(movie, c1)) return c1;
-          const c2 = this.moviesByName.get(normAlt);
-          if (c2 && isCompatibleMovie(movie, c2)) return c2;
+          const c1 = await this.resolveCandidate(movie, this.moviesByOriginName.get(normAlt));
+          if (c1) return c1;
+          const c2 = await this.resolveCandidate(movie, this.moviesByName.get(normAlt));
+          if (c2) return c2;
         }
         const cleanAlt = removeAccents(cleanTitle(alt));
         if (cleanAlt) {
-          const c1 = this.moviesByOriginName.get(cleanAlt);
-          if (c1 && isCompatibleMovie(movie, c1)) return c1;
-          const c2 = this.moviesByName.get(cleanAlt);
-          if (c2 && isCompatibleMovie(movie, c2)) return c2;
+          const c1 = await this.resolveCandidate(movie, this.moviesByOriginName.get(cleanAlt));
+          if (c1) return c1;
+          const c2 = await this.resolveCandidate(movie, this.moviesByName.get(cleanAlt));
+          if (c2) return c2;
         }
       }
     }
@@ -378,13 +390,25 @@ class NguonCService {
       try {
         const searchRes = await this.fetchJson(`/films/search?keyword=${encodeURIComponent(query)}&page=1`);
         if (searchRes && searchRes.status === 'success' && Array.isArray(searchRes.items) && searchRes.items.length > 0) {
-          const matched = searchRes.items.find(i => isCompatibleMovie(movie, i));
-          if (matched && matched.slug) {
-            this.moviesBySlug.set(matched.slug, matched);
-            return matched;
+          for (const item of searchRes.items) {
+            const matched = await this.resolveCandidate(movie, item);
+            if (matched && matched.slug) {
+              this.moviesBySlug.set(matched.slug, matched);
+              return matched;
+            }
           }
         }
       } catch (_) {}
+    }
+
+    // 8. Direct NguonC slug lookup (same slug, not in recent index, name search missed)
+    if (cleanSlug) {
+      const info = await this.fetchInfo(cleanSlug);
+      const matched = await this.resolveCandidate(movie, info);
+      if (matched && matched.slug) {
+        this.moviesBySlug.set(matched.slug, matched);
+        return matched;
+      }
     }
 
     return null;

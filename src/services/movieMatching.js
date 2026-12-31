@@ -83,6 +83,13 @@ function extractSeasonIdentifier(item) {
   return 'season_none';
 }
 
+function flattenCategories(value) {
+  if (!value) return '';
+  if (Array.isArray(value)) return value.map(flattenCategories).join(' ');
+  if (typeof value === 'object') return Object.values(value).map(flattenCategories).join(' ');
+  return String(value);
+}
+
 function isAnime(movie) {
   if (!movie) return false;
   const type = String(movie.type || '').toLowerCase();
@@ -90,10 +97,10 @@ function isAnime(movie) {
   const name = `${movie.name || ''} ${movie.origin_name || ''} ${movie.original_name || ''}`.toLowerCase();
   if (/(?:live action|người đóng|bản người đóng)/i.test(name)) return false;
   if (/donghua|anime|hoạt hình|manga/i.test(name)) return true;
-  if (Array.isArray(movie.category)) {
-    return movie.category.some(c => c?.slug === 'hoat-hinh' || /hoạt hình|anime/i.test(c?.name || ''));
-  }
-  return false;
+  if (Array.isArray(movie.category) && movie.category.some(c => c?.slug === 'hoat-hinh')) return true;
+  // NguonC returns category as a nested object keyed by group index.
+  const categoryText = flattenCategories(movie.category);
+  return Boolean(categoryText && /hoathinh|anime|donghua|manga/.test(removeAccents(categoryText)));
 }
 
 function isSeriesFormat(movie) {
