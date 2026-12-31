@@ -328,6 +328,8 @@ class NguonCStreamService {
   }
 
   async handleSegmentRequest(req, res, rawTarget) {
+    res.set('Access-Control-Allow-Origin', '*');
+    res.set('Access-Control-Expose-Headers', 'Content-Length, Content-Range, Accept-Ranges');
     let target;
     try {
       target = new URL(String(rawTarget || '').trim());

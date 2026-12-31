@@ -138,7 +138,12 @@ data class EpisodeItem(
 ) {
     fun resolveHlsUrl(): String {
         val m3u8 = linkM3u8?.trim() ?: ""
-        if (m3u8.isNotBlank()) return m3u8
+        if (m3u8.isNotBlank()) {
+            // Backend emits relative resolver endpoints (e.g. /api/stream/nguonc?...)
+            // for NguonC; ExoPlayer needs an absolute media URL.
+            if (m3u8.startsWith("/")) return "https://cineviet.live$m3u8"
+            return m3u8
+        }
         val embed = linkEmbed?.trim() ?: ""
         if (embed.isBlank()) return ""
 
@@ -161,6 +166,9 @@ data class EpisodeItem(
     fun resolveWebEmbedUrl(): String {
         val raw = linkEmbed?.trim() ?: ""
         if (raw.isBlank()) return ""
+        // streamc embed is behind a Cloudflare WAF that blocks TV networks;
+        // NguonC now plays through resolveHlsUrl(), so never fall back to it.
+        if (raw.contains("streamc.xyz", ignoreCase = true)) return ""
         if (raw.startsWith("/")) return "https://cineviet.live$raw"
         if (raw.startsWith("http://cineviet.live")) {
             return raw.replace("http://cineviet.live", "https://cineviet.live")

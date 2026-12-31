@@ -250,11 +250,19 @@ router.get('/stream/proxy', async (req, res) => {
 router.get('/stream/nguonc', async (req, res) => {
   try {
     const result = await nguoncStreamService.getPlaylist(String(req.query.embed || ''));
+    // Native players (ExoPlayer/AVPlayer/Flutter) and packaged apps resolve
+    // relative segment paths against their own origin, so emit absolute URLs.
+    const reqHost = String(req.headers['x-forwarded-host'] || req.get('host') || '').split(',')[0].trim();
+    const reqProto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
+    const origin = /^(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(reqHost)
+      ? `${reqProto}://${reqHost}`
+      : 'https://cineviet.live';
+    const body = result.text.replaceAll('/api/stream/nguonc/seg?url=', `${origin}/api/stream/nguonc/seg?url=`);
     res.set('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
     res.set('Access-Control-Allow-Origin', '*');
     res.set('Cache-Control', 'public, max-age=60');
     res.set('X-CineViet-Cache', result.cached ? 'HIT' : 'MISS');
-    res.send(result.text);
+    res.send(body);
   } catch (err) {
     console.warn('[NguonCStream] playlist error:', err.message);
     res.status(502).set('Cache-Control', 'no-store').type('text/plain').send('Khong tai duoc nguon NguonC');

@@ -57,6 +57,11 @@
     return s;
   }
 
+  function isBlockedNguonCEmbed(embedUrl) {
+    var u = String(embedUrl || '').toLowerCase();
+    return u.indexOf('streamc.xyz') !== -1 || u.indexOf('nguonc.com') !== -1;
+  }
+
   function extractEmbeddedM3u8(embedUrl) {
     if (!embedUrl || typeof embedUrl !== 'string') return '';
     var vicdnMatch = embedUrl.match(/\/embed\/vicdn\/([^/?#]+)/);
@@ -465,7 +470,7 @@
 
     var video = document.getElementById('tv-video');
     var iframe = document.getElementById('tv-iframe');
-    var streamUrl = (ep.link_m3u8 || '').trim() || extractEmbeddedM3u8(ep.link_embed);
+    var streamUrl = resolveOriginUrl((ep.link_m3u8 || '').trim()) || extractEmbeddedM3u8(ep.link_embed);
 
     if (streamUrl) {
       iframe.classList.add('hidden');
@@ -498,7 +503,7 @@
               hls.recoverMediaError();
               return;
             }
-            if (ep.link_embed) {
+            if (ep.link_embed && !isBlockedNguonCEmbed(ep.link_embed)) {
               fallbackToEmbed(ep.link_embed);
             } else {
               setStatus('Luồng HLS gián đoạn. Nhấn Server để đổi nguồn.');
@@ -519,15 +524,15 @@
           updatePlayIcon();
         };
         video.onerror = function () {
-          if (ep.link_embed) fallbackToEmbed(ep.link_embed);
+          if (ep.link_embed && !isBlockedNguonCEmbed(ep.link_embed)) fallbackToEmbed(ep.link_embed);
           else setStatus('TV không giải mã được nguồn này. Hãy thử đổi Server.');
         };
-      } else if (ep.link_embed) {
+      } else if (ep.link_embed && !isBlockedNguonCEmbed(ep.link_embed)) {
         fallbackToEmbed(ep.link_embed);
       } else {
         setStatus('Trình phát TV không hỗ trợ định dạng này.');
       }
-    } else if (ep.link_embed) {
+    } else if (ep.link_embed && !isBlockedNguonCEmbed(ep.link_embed)) {
       fallbackToEmbed(ep.link_embed);
     } else {
       setStatus('Tập phim này chưa có nguồn phát khả dụng.');

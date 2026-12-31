@@ -521,6 +521,11 @@ class _PlayerScreenState extends State<PlayerScreen>
     return null;
   }
 
+  bool _isBlockedNguonCEmbed(String embedUrl) {
+    final u = embedUrl.toLowerCase();
+    return u.contains('streamc.xyz') || u.contains('nguonc.com');
+  }
+
   bool get _isVodphimEmbed {
     final u = _currentEpisode.linkEmbed.toLowerCase();
     return u.contains('playembed.vip') || u.contains('vodphim.com');
@@ -551,6 +556,20 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   /// Launch In-App Web Embed Player with sandboxed iframe & ad popup suppressors
   void _initWebPlayer(String embedUrl) {
+    // NguonC's streamc iframe is blocked by Cloudflare on many networks; the
+    // backend resolver exposes the same episode as HLS instead.
+    if (_isBlockedNguonCEmbed(embedUrl)) {
+      if (_currentEpisode.linkM3u8.trim().isNotEmpty) {
+        _initPlayer();
+        return;
+      }
+      setState(() {
+        _isEmbedMode = false;
+        _isPlayerInitializing = false;
+        _errorMessage = 'Server NguonC tạm thời không khả dụng. Vui lòng chọn server khác.';
+      });
+      return;
+    }
     _videoPlayerController?.removeListener(_videoListener);
     _videoPlayerController?.dispose();
     _videoPlayerController = null;
@@ -789,7 +808,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         (_activeMovie.hasSongNgu && episode.linkEmbed.contains('vicdn'));
 
     // 1. Force Embed or Song Ngữ (Song Ngữ uses interactive embed web player for multi-audio and dual subtitles)
-    if ((forceEmbed || isSongNgu) && episode.linkEmbed.isNotEmpty) {
+    if ((forceEmbed || isSongNgu) && episode.linkEmbed.isNotEmpty && !_isBlockedNguonCEmbed(episode.linkEmbed)) {
       _initWebPlayer(episode.linkEmbed);
       return;
     }
@@ -805,7 +824,7 @@ class _PlayerScreenState extends State<PlayerScreen>
 
     // 3. Fallback to Web Embed if no direct HLS
     if (streamUrl.isEmpty) {
-      if (episode.linkEmbed.isNotEmpty) {
+      if (episode.linkEmbed.isNotEmpty && !_isBlockedNguonCEmbed(episode.linkEmbed)) {
         _initWebPlayer(episode.linkEmbed);
         return;
       } else {
@@ -875,7 +894,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     } catch (e) {
       if (!isCurrent()) return;
       debugPrint('Video init failed: $e');
-      if (episode.linkEmbed.isNotEmpty) {
+      if (episode.linkEmbed.isNotEmpty && !_isBlockedNguonCEmbed(episode.linkEmbed)) {
         _initWebPlayer(episode.linkEmbed);
       } else {
         if (mounted) {

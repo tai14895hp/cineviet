@@ -4,6 +4,15 @@ document.addEventListener('DOMContentLoaded', async () => {
   const safeUrl = (value, fallback = '/favicon.svg') => {
     try { const url = new URL(value, window.location.href); return /^https?:$/.test(url.protocol) ? url.href : fallback; } catch (_) { return fallback; }
   };
+  // Packaged apps (Capacitor iOS/Android) serve assets from localhost; backend
+  // endpoints such as /api/stream/nguonc must resolve against the API origin.
+  const resolveMediaUrl = (value) => {
+    if (!value || typeof value !== 'string') return value;
+    try {
+      const apiBase = (typeof API !== 'undefined' && typeof API.getBaseUrl === 'function') ? API.getBaseUrl() : '';
+      return new URL(value, apiBase || window.location.href).href;
+    } catch (_) { return value; }
+  };
   const pathSegment = value => encodeURIComponent(String(value ?? '')).replace(/'/g, '%27');
   const urlParams = new URLSearchParams(window.location.search);
   const pathParts = window.location.pathname.split('/').filter(Boolean);
@@ -1746,7 +1755,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       play: () => playerSession?.play()
     });
     playerSession = PlayerUX.createSession({
-      video, Hls: window.Hls, url: ep.link_m3u8, embedUrl: ep.link_embed, initialTime,
+      video, Hls: window.Hls, url: resolveMediaUrl(ep.link_m3u8), embedUrl: resolveMediaUrl(ep.link_embed), initialTime,
       preferences: playbackPreferences, tracksContainer: container,
       onState: (state, message) => { bufferingEl.classList.add('opacity-0'); updateStatus(state, message); },
       onBeforeStop: () => saveCurrentProgress?.(true),

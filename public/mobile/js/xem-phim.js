@@ -62,6 +62,17 @@ document.addEventListener('DOMContentLoaded', async () => {
   const commentSend = document.getElementById('m-comment-send');
   const commentList = document.getElementById('m-comment-list');
 
+  // Packaged apps (Capacitor) serve assets from localhost; resolve backend
+  // media endpoints such as /api/stream/nguonc against the API origin.
+  const resolveMediaUrl = (value) => {
+    if (!value || typeof value !== 'string') return '';
+    try {
+      const apiBase = (typeof API !== 'undefined' && typeof API.getBaseUrl === 'function') ? API.getBaseUrl() : '';
+      return new URL(value, apiBase || window.location.href).href;
+    } catch (_) { return value; }
+  };
+  const isBlockedNguonCEmbed = (url) => /streamc\.xyz|nguonc\.com/i.test(String(url || ''));
+
   let movieData = null;
   let allServers = [];
   let currentServerIndex = 0;
@@ -362,11 +373,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     renderEpisodesHorizontal();
     renderEpisodesDrawer();
 
-    const streamUrl = ep.link_m3u8 || '';
-    const embedUrl = ep.link_embed || '';
+    const streamUrl = resolveMediaUrl(ep.link_m3u8 || '');
+    const embedUrl = resolveMediaUrl(ep.link_embed || '');
+    const blockedEmbed = isBlockedNguonCEmbed(embedUrl);
 
-    if (engine === 'embed' || (!streamUrl && embedUrl)) fallbackToEmbed(embedUrl);
-    else playStream(streamUrl, embedUrl, ep, initialTime);
+    if ((engine === 'embed' || (!streamUrl && embedUrl)) && !blockedEmbed) fallbackToEmbed(embedUrl);
+    else if (streamUrl) playStream(streamUrl, embedUrl, ep, initialTime);
+    else if (embedUrl && !blockedEmbed) fallbackToEmbed(embedUrl);
+    else updateStatus('error', 'Nguồn phát này tạm thời không khả dụng. Hãy chọn server khác.');
   }
 
   // Render Episode horizontal list
@@ -469,6 +483,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     playerSession = null;
     hlsInstance = null;
     if (!embedUrl) { updateStatus('error', 'Không tìm thấy luồng phát khả dụng.'); return; }
+    if (isBlockedNguonCEmbed(embedUrl)) { updateStatus('error', 'Nguồn NguonC tạm thời không khả dụng. Hãy chọn server khác.'); return; }
     videoEl.classList.add('hidden');
     overlayEl.hidden = true;
     iframeEl.classList.remove('hidden');
