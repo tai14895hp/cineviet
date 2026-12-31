@@ -40,6 +40,7 @@
       const episode = episodes.find(ep => same(ep.slug, currentEpisode?.slug)) || episodes.find(ep => (!ep.slug || !currentEpisode?.slug) && same(ep.name, currentEpisode?.name));
       if (!episode) return;
       for (const [engine, field] of [['hls', 'link_m3u8'], ['embed', 'link_embed']]) {
+        if (engine === 'embed' && isNguonCSource(server, episode.link_embed) && String(episode.link_m3u8 || '').includes('/api/stream/nguonc')) continue;
         const url = mediaUrl(episode[field]), key = sourceKey(engine, url);
         if (!url || seen.has(key)) continue;
         seen.add(key);

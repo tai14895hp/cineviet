@@ -425,7 +425,9 @@ class NguonCService {
             slug: ep.slug || `tap-${ep.name}`,
             filename: `Tập ${ep.name}`,
             link_embed: ep.embed,
-            link_m3u8: ''
+            // streamc embeds are blocked by Cloudflare for many clients; play via
+            // the server-side NguonC resolver/proxy instead of the iframe.
+            link_m3u8: ep.embed ? `/api/stream/nguonc?embed=${encodeURIComponent(ep.embed)}` : ''
           }))
         };
       });
@@ -512,7 +514,9 @@ class NguonCService {
           slug: ep.slug || `tap-${ep.name}`,
           filename: `Tập ${ep.name}`,
           link_embed: ep.embed,
-          link_m3u8: ''
+          // streamc embeds are blocked by Cloudflare for many clients; play via
+          // the server-side NguonC resolver/proxy instead of the iframe.
+          link_m3u8: ep.embed ? `/api/stream/nguonc?embed=${encodeURIComponent(ep.embed)}` : ''
         }))
       };
     });

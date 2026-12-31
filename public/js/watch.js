@@ -839,6 +839,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         </button>
       </div>
     `;
+    const toggleEngineBtn = topBar.querySelector('#btn-toggle-engine');
+    if (toggleEngineBtn && (isNguonCActive() || String(ep.link_m3u8 || '').includes('/api/stream/nguonc'))) {
+      // NguonC plays through our HLS resolver; its streamc iframe is WAF-blocked.
+      toggleEngineBtn.classList.add('hidden');
+    }
     container.appendChild(topBar);
 
     // Quality and Speed Popover Menus

@@ -34,6 +34,7 @@ const seasonService = require('../services/seasonService');
 
 const shortflixService = require('../services/shortflixService');
 const hlsProxyService = require('../services/hlsProxyService');
+const nguoncStreamService = require('../services/nguoncStreamService');
 
 const { SharedTvAuthService } = require('../services/sharedTvAuthService');
 
@@ -243,6 +244,25 @@ router.get('/stream/vicdn/segment', async (req, res) => {
 router.get('/stream/proxy', async (req, res) => {
   const target = req.query.url;
   await hlsProxyService.handleSegmentRequest(req, res, target);
+});
+
+// NguonC (streamc.xyz) server-side resolver + HLS segment proxy
+router.get('/stream/nguonc', async (req, res) => {
+  try {
+    const result = await nguoncStreamService.getPlaylist(String(req.query.embed || ''));
+    res.set('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
+    res.set('Access-Control-Allow-Origin', '*');
+    res.set('Cache-Control', 'public, max-age=60');
+    res.set('X-CineViet-Cache', result.cached ? 'HIT' : 'MISS');
+    res.send(result.text);
+  } catch (err) {
+    console.warn('[NguonCStream] playlist error:', err.message);
+    res.status(502).set('Cache-Control', 'no-store').type('text/plain').send('Khong tai duoc nguon NguonC');
+  }
+});
+
+router.get('/stream/nguonc/seg', async (req, res) => {
+  await nguoncStreamService.handleSegmentRequest(req, res, req.query.url);
 });
 
 // Strict-allowlist WebP Poster Thumbnail Optimizer (shrinks 500-800KB phimimg posters to ~15KB WebP)
