@@ -92,7 +92,7 @@ class NguonCService {
         this.init().catch(err => {
           console.warn('[NguonC] Initial sync warning:', err.message);
         });
-      }, 7000);
+      }, 60000);
       if (initTimer && initTimer.unref) initTimer.unref();
     }
 

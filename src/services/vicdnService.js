@@ -83,7 +83,7 @@ class ViCDNService {
         this.init().catch(err => {
           console.warn('[ViCDN] Initial sync warning:', err.message);
         });
-      }, 5000);
+      }, 45000);
       if (initTimer && initTimer.unref) initTimer.unref();
     }
 
