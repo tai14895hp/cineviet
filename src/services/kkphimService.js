@@ -745,7 +745,16 @@ class KKPhimService {
       }
 
       const result = { movie, episodes, related };
-      this.cache.set(cacheKey, result, config.CACHE_TTL.DETAIL);
+      // Do not pin a primary-provider-only detail for 30 minutes: a transient
+      // secondary-provider miss or cold startup sync would hide NC / VP / Song Ngu
+      // from every client until the cache expires.
+      const hasSecondary = Boolean(bilingualResult) ||
+        (Array.isArray(nguoncResult) && nguoncResult.length > 0) ||
+        (Array.isArray(vpResult) && vpResult.length > 0);
+      const detailTtl = hasSecondary
+        ? config.CACHE_TTL.DETAIL
+        : Math.min(config.CACHE_TTL.DETAIL, 2 * 60 * 1000);
+      this.cache.set(cacheKey, result, detailTtl);
       return result;
     } catch (err) {
       if (err?.status !== 404) {
@@ -755,13 +764,115 @@ class KKPhimService {
     }
   }
 
-  async getCatalog({ type, category, country, year, format, sort, page = 1, keyword = '', limit = 30 } = {}) {
+  async getTetTopicCatalog({ type, category, country, year, format, sort, page = 1, limit = 30 } = {}) {
+    const active = value => value !== undefined && value !== null && String(value).trim() !== '' && String(value).trim().toLowerCase() !== 'all';
+    const cacheKey = `tet_topic_v1:${JSON.stringify({
+      type: active(type) ? type : '',
+      category: active(category) ? category : '',
+      country: active(country) ? country : '',
+      year: active(year) ? year : '',
+      format: active(format) ? format : '',
+      sort: sort || ''
+    })}`;
+    const paginate = items => ({
+      items: items.slice((page - 1) * limit, page * limit),
+      pagination: {
+        totalItems: items.length,
+        totalItemsPerPage: limit,
+        currentPage: page,
+        totalPages: Math.max(1, Math.ceil(items.length / limit))
+      }
+    });
+
+    const cached = this.cache.get(cacheKey);
+    if (cached) return paginate(cached);
+
+    const items = await this.singleFlight(cacheKey, async () => {
+      let partial = false;
+      const [tetRes, vnPage1, vnPage2] = await Promise.all([
+        this.getCatalog({ keyword: 'Tết', limit: 40 }).catch(() => { partial = true; return { items: [] }; }),
+        this.getCatalog({ country: 'viet-nam', page: 1, limit: 60, sort: sort || 'updated' }).catch(() => { partial = true; return { items: [] }; }),
+        this.getCatalog({ country: 'viet-nam', page: 2, limit: 60, sort: sort || 'updated' }).catch(() => { partial = true; return { items: [] }; })
+      ]);
+      if (!tetRes?.items?.length || !vnPage1?.items?.length) partial = true;
+
+      const excludeNoiseRe = /b[íi]t\s*t[ếe]t|t[ếe]t\s*thi[ếe]u\s*nhi|trung\s*thu|\btetra\b|\btetris\b|\bteteh\b|\btetsu|\btetsuryo|\btether|\bquartet|\bdetour|steak\s*revolution/i;
+      const tetWordRe = /(^|[\s:,\-–—(])t[ếe]t($|[\s:,\-–—)!?])/i;
+      const tetPhraseRe = /đêm\s*30|giao\s*thừa|về\s*quê\s*ăn\s*tết|chưa\s*phải\s*tết|làng\s*địa\s*ngục|mùi\s*phở|sum\s*vầy/i;
+      const hasCountry = (item, slug) => Array.isArray(item.country) && item.country.some(c => c && c.slug === slug);
+      const hasCategory = (item, slug) => Array.isArray(item.category) && item.category.some(c => c && c.slug === slug);
+
+      const scoreItem = item => {
+        const title = `${item.name || ''} ${item.origin_name || ''}`;
+        const slug = String(item.slug || '');
+        if (excludeNoiseRe.test(title) || excludeNoiseRe.test(slug)) return -1;
+        const isTetTitle = tetWordRe.test(item.name || '') || tetPhraseRe.test(title) || /(^|-)tet(-|$)/i.test(slug);
+        if (isTetTitle && (hasCountry(item, 'viet-nam') || /t[ếe]t/i.test(item.name || '') || tetPhraseRe.test(title))) {
+          return 3;
+        }
+        if (hasCountry(item, 'viet-nam') && hasCategory(item, 'gia-dinh')) return 2;
+        if (hasCountry(item, 'viet-nam') && (hasCategory(item, 'hai-huoc') || hasCategory(item, 'tinh-cam'))) return 1;
+        return -1;
+      };
+
+      const seen = new Map();
+      for (const raw of [...(tetRes.items || []), ...(vnPage1.items || []), ...(vnPage2.items || [])]) {
+        if (!raw || !raw.slug || seen.has(raw.slug)) continue;
+        const score = scoreItem(raw);
+        if (score < 0) continue;
+        if (active(type) && raw.type !== type && !(type === 'phim-chieu-rap' && raw.chieurap)) continue;
+        if (active(category) && !hasCategory(raw, category)) continue;
+        if (active(country) && !hasCountry(raw, country)) continue;
+        if (active(year)) {
+          const y = Number(raw.year) || 0;
+          if (year === 'pre-2020' ? y >= 2020 : String(y) !== String(year)) continue;
+        }
+        if (active(format)) {
+          const fmt = `${raw.quality || ''} ${raw.lang || ''}`.toLowerCase();
+          if (format === '4k' && !fmt.includes('4k')) continue;
+          if (format === 'vietsub' && !fmt.includes('vietsub')) continue;
+          if (format === 'thuyetminh' && !fmt.includes('thuyết minh')) continue;
+          if (format === 'longtieng' && !fmt.includes('lồng tiếng')) continue;
+        }
+        seen.set(raw.slug, { item: raw, score });
+      }
+
+      const sorted = [...seen.values()]
+        .sort((a, b) => (b.score - a.score) || ((Number(b.item.year) || 0) - (Number(a.item.year) || 0)))
+        .map(entry => entry.item);
+
+      this._lastGoodTetCatalog = this._lastGoodTetCatalog || new Map();
+      const hasExtraFilter = active(type) || active(category) || active(country) || active(year) || active(format);
+      if (!partial && (hasExtraFilter || sorted.length >= 12)) {
+        this._lastGoodTetCatalog.set(cacheKey, sorted);
+        this.cache.set(cacheKey, sorted, 900);
+        return sorted;
+      }
+      const fallback = this._lastGoodTetCatalog.get(cacheKey);
+      if (fallback && fallback.length > sorted.length) {
+        this.cache.set(cacheKey, fallback, 60);
+        return fallback;
+      }
+      if (sorted.length) {
+        this.cache.set(cacheKey, sorted, partial ? 30 : 300);
+      }
+      return sorted;
+    });
+
+    return paginate(items);
+  }
+
+  async getCatalog({ type, category, country, year, format, sort, page = 1, keyword = '', limit = 30, topic = '' } = {}) {
     const pageNum = Math.max(1, Math.min(10000, parseInt(page, 10) || 1));
     const limitNum = Math.max(1, Math.min(60, parseInt(limit, 10) || 30));
     const active = value => value !== undefined && value !== null && String(value).trim() !== '' && String(value).trim().toLowerCase() !== 'all';
     let trimmed = String(keyword).trim().slice(0, 200);
     const urlMatch = trimmed.match(/\/phim\/([a-z0-9-]+)/i);
     if (urlMatch) trimmed = urlMatch[1];
+
+    if (String(topic || '').trim().toLowerCase() === 'phim-tet' && !trimmed) {
+      return this.getTetTopicCatalog({ type, category, country, year, format, sort, page: pageNum, limit: limitNum });
+    }
 
     const kwNorm = searchText(trimmed);
     const isSongNguKeyword = ['songngu', 'phimsongngu', 'bilingual'].includes(kwNorm);

@@ -539,7 +539,7 @@ class VodphimService {
       } catch (_) {}
     }
 
-    this.matchCache.set(cacheKey, false, config.CACHE_TTL.SEARCH);
+    this.matchCache.set(cacheKey, false, 60 * 1000);
     return null;
   }
 
@@ -552,7 +552,7 @@ class VodphimService {
 
     const match = await this.findMatch(movie);
     if (!match || !match.original_slug) {
-      this.cache.set(cacheKey, [], config.CACHE_TTL.SEARCH);
+      this.cache.set(cacheKey, [], 60 * 1000);
       return [];
     }
 

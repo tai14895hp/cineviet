@@ -135,8 +135,15 @@ class NguonCService {
       this.isInitialized = true;
     }).catch(err => {
       console.warn('[NguonC] Init sync error:', err.message);
+    }).finally(() => {
+      this.initPromise = null;
     });
     return this.initPromise;
+  }
+
+  async ensureReady() {
+    if (this.isInitialized) return;
+    await this.init().catch(() => {});
   }
 
   async syncCatalog() {
@@ -416,6 +423,7 @@ class NguonCService {
 
   async getNguoncServers(movie) {
     try {
+      await this.ensureReady();
       const matched = await this.findMatch(movie);
       if (!matched || !matched.slug) return [];
 

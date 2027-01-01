@@ -422,6 +422,7 @@ class ViCDNService {
 
   async getBilingualServer(movie) {
     try {
+      await this.ensureSearchIndex().catch(() => {});
       const matched = await this.findMatch(movie);
       if (!matched || !matched.slug) return null;
 
