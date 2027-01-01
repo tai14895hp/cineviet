@@ -1627,3 +1627,216 @@ body.cv-tet-2027 .text-slate-400,
 body.cv-tet-2027 .text-gray-400 {
   color: var(--cv-tet-muted) !important;
 }
+
+/* ==========================================================================
+   Trang thông tin tĩnh (.cv-info-page): Giới thiệu, Liên hệ, Trợ giúp, Điều khoản...
+   ========================================================================== */
+body.cv-info-page {
+  background-color: #160407 !important;
+  background-image:
+    radial-gradient(ellipse 70% 45% at 50% 0%, rgba(245, 197, 66, 0.12), transparent 60%),
+    radial-gradient(ellipse 55% 40% at 100% 100%, rgba(185, 28, 28, 0.18), transparent 60%) !important;
+  color: #FFF6E0 !important;
+}
+body.cv-info-page .cv-info-header {
+  background: rgba(22, 4, 7, 0.9) !important;
+  border-bottom-color: rgba(245, 197, 66, 0.24) !important;
+}
+body.cv-info-page .cv-info-header > a:last-child {
+  color: #FDE68A !important;
+}
+body.cv-info-page .cv-info-kicker {
+  color: #F5C542 !important;
+}
+body.cv-info-page .cv-info-lead h1,
+body.cv-info-page .cv-info-article h2,
+body.cv-info-page .cv-info-contact h2 {
+  color: #FFF6E0 !important;
+}
+body.cv-info-page .cv-info-lead p,
+body.cv-info-page .cv-info-article p,
+body.cv-info-page .cv-info-breadcrumb {
+  color: #E8D2AB !important;
+}
+body.cv-info-page .cv-info-menu {
+  background: rgba(34, 8, 12, 0.9) !important;
+  border-color: rgba(245, 197, 66, 0.24) !important;
+}
+body.cv-info-page .cv-info-menu a {
+  color: #E8D2AB !important;
+}
+body.cv-info-page .cv-info-menu a[aria-current="page"],
+body.cv-info-page .cv-info-menu a:hover {
+  background: linear-gradient(90deg, rgba(185, 28, 28, 0.85), rgba(153, 27, 27, 0.65)) !important;
+  color: #FDE68A !important;
+}
+body.cv-info-page .cv-info-contact {
+  background: rgba(42, 10, 16, 0.85) !important;
+  border-color: rgba(245, 197, 66, 0.3) !important;
+}
+body.cv-info-page .cv-info-article a,
+body.cv-info-page .cv-info-contact a {
+  color: #F5C542 !important;
+}
+
+/* Mũi tên & fade thanh thể loại nhanh đồng bộ nền Tết #160407 */
+body.cv-tet-2027 #quick-genre-fade-left {
+  background: linear-gradient(90deg, #160407 0%, rgba(22, 4, 7, 0.92) 60%, transparent 100%) !important;
+}
+body.cv-tet-2027 #quick-genre-fade-right {
+  background: linear-gradient(270deg, #160407 0%, rgba(22, 4, 7, 0.92) 60%, transparent 100%) !important;
+}
+body.cv-tet-2027 #quick-genre-prev,
+body.cv-tet-2027 #quick-genre-next {
+  background: rgba(42, 10, 16, 0.96) !important;
+  border: 1px solid rgba(245, 197, 66, 0.48) !important;
+  color: #F5C542 !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55) !important;
+}
+body.cv-tet-2027 #quick-genre-prev:hover,
+body.cv-tet-2027 #quick-genre-next:hover {
+  background: rgba(153, 27, 27, 0.95) !important;
+  border-color: #F5C542 !important;
+  color: #FFF6E0 !important;
+}
+
+/* Hàng Phim Tết & Sum Vầy 2027 trên Trang Chủ */
+.cv-tet-rail {
+  display: flex;
+  gap: 14px;
+  overflow-x: auto;
+  padding: 2px 2px 8px;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+}
+.cv-tet-rail::-webkit-scrollbar {
+  display: none;
+}
+.cv-tet-card {
+  flex: 0 0 160px;
+  width: 160px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #1a0509;
+  border: 1px solid rgba(245, 197, 66, 0.22);
+  display: flex;
+  flex-direction: column;
+  text-decoration: none;
+  transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+}
+@media (min-width: 1024px) {
+  .cv-tet-rail {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 16px;
+    overflow: visible;
+    padding: 2px 0 4px;
+  }
+  .cv-tet-card {
+    flex: none;
+    width: 100%;
+  }
+}
+.cv-tet-card:hover {
+  transform: translateY(-4px);
+  border-color: rgba(245, 197, 66, 0.68);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55);
+}
+.cv-tet-card-thumb {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  background: #26070c;
+}
+.cv-tet-card-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.4s ease;
+}
+.cv-tet-card:hover .cv-tet-card-thumb img {
+  transform: scale(1.05);
+}
+.cv-tet-card-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: rgba(185, 28, 28, 0.92);
+  color: #FFF6E0;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.cv-tet-card-body {
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.cv-tet-card-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #FFF6E0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cv-tet-card:hover .cv-tet-card-title {
+  color: #F5C542;
+}
+.cv-tet-card-meta {
+  margin: 0;
+  font-size: 11px;
+  color: rgba(232, 210, 171, 0.8);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 640px) {
+  .cv-tet-card {
+    flex: 0 0 140px;
+    width: 140px;
+  }
+}
+
+/* Làm mềm khối chọn Bản xem & Server (.episode-sources) */
+body.cv-tet-2027 .episode-sources {
+  padding: 14px 18px !important;
+  border-radius: 16px !important;
+  background: rgba(42, 10, 16, 0.52) !important;
+  border: 1px solid rgba(245, 197, 66, 0.16) !important;
+  backdrop-filter: blur(8px);
+  gap: 10px !important;
+}
+body.cv-tet-2027 .episode-sources-label {
+  padding-top: 9px !important;
+  color: rgba(232, 210, 171, 0.88) !important;
+  font-weight: 600 !important;
+}
+body.cv-tet-2027 .episode-sources :is(.episode-language-btn, .episode-source-btn) {
+  min-height: 38px !important;
+  padding: 7px 16px !important;
+  border-radius: 9999px !important;
+  border: 1px solid rgba(245, 197, 66, 0.16) !important;
+  background: rgba(255, 255, 255, 0.05) !important;
+  color: #E8D2AB !important;
+  transition: transform 0.2s ease, background 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease !important;
+}
+body.cv-tet-2027 .episode-sources button[aria-pressed="true"] {
+  background: linear-gradient(135deg, rgba(185, 28, 28, 0.88) 0%, rgba(127, 29, 29, 0.92) 100%) !important;
+  border-color: rgba(245, 197, 66, 0.55) !important;
+  color: #FFF6E0 !important;
+  box-shadow: 0 4px 14px rgba(185, 28, 28, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
+}
+body.cv-tet-2027 .episode-sources button:hover:not(:disabled) {
+  background: rgba(245, 197, 66, 0.12) !important;
+  border-color: rgba(245, 197, 66, 0.4) !important;
+  color: #FFF6E0 !important;
+}

@@ -546,6 +546,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
 
+    if (typeof window.gtag === 'function') {
+      window.gtag('event', 'play_movie', { movie_slug: movieData.movie.slug || slug || '', movie_name: movieData.movie.name || '' });
+    }
     initPage(movieData);
   } catch (err) {
     console.error('[CineViet] Failed to load movie for player:', err);

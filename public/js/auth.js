@@ -140,6 +140,7 @@ document.addEventListener('DOMContentLoaded', () => {
         challengeId = res.data.challengeId; challengeExpires = res.data.expiresAt;
         showFlow('mfa'); status('Nhập mã xác thực để hoàn tất đăng nhập.');
       } else if (isRegisterMode) {
+        if (typeof window.gtag === 'function') window.gtag('event', 'sign_up', { method: 'email' });
         const pending = res.data?.verificationPending === true;
         status(pending ? 'Tài khoản đã tạo. Chưa gửi được email xác minh; bạn có thể gửi lại trong phần Bảo mật.' : 'Tài khoản đã tạo. Hãy kiểm tra email để xác minh.');
         setTimeout(() => { window.location.href = pending ? '/tai-khoan?verification=pending#tab-security' : '/tai-khoan'; }, 800);

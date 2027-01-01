@@ -545,7 +545,7 @@ async function renderMovieDetailPage(req, res, slug, customSeo = null) {
     
     // Enrich with accurate TMDb / IMDb credits
     try {
-      const credits = await tmdbService.getMovieCredits(movieData.movie);
+      const credits = await Promise.race([tmdbService.getMovieCredits(movieData.movie), new Promise((_, rej) => setTimeout(() => rej(new Error('tmdb_timeout')), 1500))]);
       movieData.movie.credits = credits;
       if (credits.cast && credits.cast.length > 0) {
         movieData.movie.tmdb_cast = credits.cast;
@@ -661,7 +661,7 @@ async function handleWatchView(req, res) {
 
     // Enrich with accurate TMDb / IMDb credits
     try {
-      const credits = await tmdbService.getMovieCredits(movieData.movie);
+      const credits = await Promise.race([tmdbService.getMovieCredits(movieData.movie), new Promise((_, rej) => setTimeout(() => rej(new Error('tmdb_timeout')), 1500))]);
       movieData.movie.credits = credits;
       if (credits.cast && credits.cast.length > 0) {
         movieData.movie.tmdb_cast = credits.cast;
@@ -683,13 +683,33 @@ async function handleWatchView(req, res) {
 router.get('/xem-phim/:slug', handleWatchView);
 router.get('/xem-phim/:slug/:episode', handleWatchView);
 
-// Direct category shortcuts
-router.get('/phim-bo', (req, res) => res.redirect('/kham-pha?type=phim-bo'));
-router.get('/phim-le', (req, res) => res.redirect('/kham-pha?type=phim-le'));
-router.get('/hoat-hinh', (req, res) => res.redirect('/kham-pha?type=hoat-hinh'));
-router.get('/tv-shows', (req, res) => res.redirect('/kham-pha?type=tv-shows'));
-router.get('/chieu-rap', (req, res) => res.redirect('/kham-pha?type=chieu-rap'));
-router.get('/phim-chieu-rap', (req, res) => res.redirect('/kham-pha?type=chieu-rap'));
+// Indexable SEO category & topic landing pages (serve kham-pha template directly with 200 OK)
+const SEO_LANDING_PATHS = [
+  '/phim-tet',
+  '/phim-chieu-rap',
+  '/phim-bo',
+  '/phim-le',
+  '/hoat-hinh',
+  '/tv-shows',
+  '/phim-han-quoc',
+  '/phim-trung-quoc',
+  '/phim-song-ngu'
+];
+router.get(SEO_LANDING_PATHS, async (req, res, next) => {
+  try {
+    const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(req.get('User-Agent') || '');
+    const tplPath = isMobile ? mobileFile('kham-pha.html') : publicFile('kham-pha.html');
+    const [rawHtml, settings] = await Promise.all([
+      fs.readFile(tplPath, 'utf8'),
+      dbService.getSettings()
+    ]);
+    res.set('Cache-Control', 'public, max-age=300');
+    res.send(bannerService.decorate(rawHtml, settings));
+  } catch (err) {
+    next(err);
+  }
+});
+router.get('/chieu-rap', (req, res) => res.redirect(301, '/phim-chieu-rap'));
 router.get('/the-loai', (req, res) => res.redirect('/kham-pha'));
 router.get('/the-loai/:slug', (req, res) => res.redirect(`/kham-pha?category=${req.params.slug}`));
 router.get('/quoc-gia', (req, res) => res.redirect('/kham-pha'));

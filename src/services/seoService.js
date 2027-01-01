@@ -64,6 +64,42 @@ const pages = {
     'Danh Sách Diễn Viên & Đạo Diễn Nổi Bật | CineViet',
     'Tra cứu thông tin, tiểu sử và danh sách phim nổi bật của diễn viên, đạo diễn trên CineViet.'
   ],
+  '/phim-tet': [
+    'Phim Tết 2027 & Gia Đình Hay Nhất Full HD | CineViet',
+    'Xem phim Tết 2027, phim Việt Nam hài hước và phim gia đình sum vầy đầu xuân Full HD Vietsub miễn phí trên CineViet.'
+  ],
+  '/phim-chieu-rap': [
+    'Phim Chiếu Rạp Mới Nhất Full HD Vietsub | CineViet',
+    'Tuyển tập phim chiếu rạp bom tấn Việt Nam và quốc tế mới nhất Full HD Vietsub, Thuyết minh cập nhật liên tục.'
+  ],
+  '/phim-bo': [
+    'Phim Bộ Hay Mới Nhất Vietsub & Thuyết Minh | CineViet',
+    'Xem phim bộ Hàn Quốc, Trung Quốc, Việt Nam, Âu Mỹ phát sóng song song Full HD Vietsub, Thuyết minh miễn phí.'
+  ],
+  '/phim-le': [
+    'Phim Lẻ Hay Nhất Full HD Vietsub Miễn Phí | CineViet',
+    'Kho phim lẻ hành động, tình cảm, kinh dị, tâm lý chọn lọc chất lượng cao Full HD Vietsub và Song Ngữ trên CineViet.'
+  ],
+  '/hoat-hinh': [
+    'Xem Anime & Phim Hoạt Hình Vietsub Full HD | CineViet',
+    'Xem anime mới nhất, phim hoạt hình chiếu rạp Full HD Vietsub, Thuyết minh tốc độ cao miễn phí trên CineViet.'
+  ],
+  '/tv-shows': [
+    'TV Shows & Gameshow Việt Hàn Trung Hot Nhất | CineViet',
+    'Xem các chương trình truyền hình thực tế, gameshow giải trí Việt Nam, Hàn Quốc, Trung Quốc Vietsub Full HD.'
+  ],
+  '/phim-han-quoc': [
+    'Phim Hàn Quốc Mới Nhất Vietsub Full HD | CineViet',
+    'Cập nhật phim bộ và phim lẻ Hàn Quốc K-Drama mới nhất, phát sóng song song Full HD Vietsub và Thuyết minh.'
+  ],
+  '/phim-trung-quoc': [
+    'Phim Trung Quốc Cổ Trang & Hiện Đại Full HD | CineViet',
+    'Xem phim bộ Trung Quốc cổ trang, tiên hiệp, ngôn tình hiện đại Full HD Vietsub, Thuyết minh miễn phí trên CineViet.'
+  ],
+  '/phim-song-ngu': [
+    'Phim Song Ngữ Anh Việt Luyện Nghe Full HD | CineViet',
+    'Xem phim Song Ngữ Anh - Việt phụ đề kép chuẩn giúp vừa giải trí vừa luyện nghe tiếng Anh hiệu quả trên CineViet.'
+  ],
   '/gioi-thieu': ['Giới Thiệu Nền Tảng Xem Phim Online | CineViet', 'Tìm hiểu các tính năng khám phá phim, thư viện cá nhân và trải nghiệm xem trên CineViet.'],
   '/tro-giup': ['Trung Tâm Trợ Giúp & Hướng Dẫn Xem Phim | CineViet', 'Hướng dẫn tìm phim, chọn tập, quản lý thư viện và xử lý sự cố phát nhanh chóng trên CineViet.'],
   '/lien-he': ['Liên Hệ Hỗ Trợ & Báo Lỗi Xem Phim | CineViet', `Liên hệ CineViet qua ${SUPPORT_EMAIL} để gửi góp ý, báo lỗi hoặc yêu cầu xem xét nội dung.`],
@@ -153,8 +189,11 @@ function metadata(req, movie, origin, programmatic = null, itemList = null) {
     const withOrigin = originName && originName.toLowerCase() !== movieName.toLowerCase()
       ? `${movieName} - ${originName}${yearSuffix} | CineViet`
       : `${movieName}${yearSuffix} | CineViet`;
+    const withVietsub = `${movieName}${yearSuffix} Vietsub Full HD | CineViet`;
     const withoutOrigin = `${movieName}${yearSuffix} | CineViet`;
-    title = withOrigin.length <= MAX_TITLE_LEN ? withOrigin : withoutOrigin;
+    title = withOrigin.length <= MAX_TITLE_LEN
+      ? withOrigin
+      : (withVietsub.length <= MAX_TITLE_LEN ? withVietsub : withoutOrigin);
     description = clean(movie.content) || `Xem phim ${movieName}${yearSuffix} Full HD Vietsub, Thuyết minh và Song Ngữ trên CineViet.`;
     canonical = `/phim/${encodeURIComponent(movie.slug)}`;
     if (watch) title = `Đang xem: ${movieName}${yearSuffix} | CineViet`;
@@ -449,10 +488,11 @@ function middleware(origin) {
 function sitemap(origin, slugs = []) {
   origin = originOf(origin);
   if (!origin) return null;
+  const categoryPaths = new Set(['/kham-pha', '/tai-ung-dung', '/phim-tet', '/phim-chieu-rap', '/phim-bo', '/phim-le', '/hoat-hinh', '/tv-shows', '/phim-han-quoc', '/phim-trung-quoc', '/phim-song-ngu']);
   const staticEntries = Object.keys(pages).map(path => ({
     path,
-    changefreq: path === '/' || path === '/kham-pha' ? 'daily' : 'monthly',
-    priority: path === '/' ? '1.0' : ['/kham-pha', '/tai-ung-dung'].includes(path) ? '0.9' : '0.5'
+    changefreq: path === '/' || categoryPaths.has(path) ? 'daily' : 'monthly',
+    priority: path === '/' ? '1.0' : categoryPaths.has(path) ? '0.9' : '0.5'
   }));
   const cleanSlugs = [...new Set(slugs.filter(slug => /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)))].slice(0, 1000);
   const movieEntries = cleanSlugs.map(slug => ({

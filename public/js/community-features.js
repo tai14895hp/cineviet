@@ -243,28 +243,28 @@
       badge: 'Tết 2027',
       title: 'Phim Tết & Gia Đình',
       cta: 'Sum vầy đầu xuân →',
-      href: '/kham-pha?keyword=T%E1%BA%BFt',
+      href: '/phim-tet',
       gradient: 'linear-gradient(135deg, #991B1B 0%, #2A080C 100%)'
     },
     {
       badge: 'K-Drama',
       title: 'Tình Cảm Chữa Lành',
       cta: 'Khám phá ngay →',
-      href: '/kham-pha?country=han-quoc&category=tinh-cam',
+      href: '/phim-han-quoc',
       gradient: 'linear-gradient(135deg, #9D174D 0%, #1E1B4B 100%)'
     },
     {
       badge: 'Cổ Trang',
       title: 'Kiếm Hiệp & Tiên Hiệp',
       cta: 'Cày trọn bộ →',
-      href: '/kham-pha?country=trung-quoc&category=co-trang',
+      href: '/phim-trung-quoc',
       gradient: 'linear-gradient(135deg, #B45309 0%, #1F1209 100%)'
     },
     {
       badge: 'Anime Hot',
       title: 'Hoạt Hình & Shonen',
       cta: 'Xem Vietsub 4K →',
-      href: '/kham-pha?type=hoat-hinh',
+      href: '/hoat-hinh',
       gradient: 'linear-gradient(135deg, #0369A1 0%, #090D16 100%)'
     },
     {
@@ -458,6 +458,57 @@
     } catch (_) {}
   }
 
+  async function hydrateTetMovieRow(anchorEl, mobilePrefix) {
+    if (!anchorEl || document.getElementById('cv-section-phim-tet')) return;
+    var section = document.createElement('section');
+    section.id = 'cv-section-phim-tet';
+    section.className = mobilePrefix ? 'w-full mb-6' : 'scroll-mt-24 space-y-space-md';
+    anchorEl.parentNode.insertBefore(section, anchorEl.nextSibling);
+
+    try {
+      var res = await fetch('/api/catalog?topic=phim-tet&limit=12');
+      var json = await res.json();
+      var items = (json && json.status && json.data && Array.isArray(json.data.items)) ? json.data.items : [];
+      if (!items.length) {
+        section.remove();
+        return;
+      }
+      var allHref = mobilePrefix ? '/mobile/kham-pha?topic=phim-tet' : '/kham-pha?topic=phim-tet';
+      var detailPrefix = mobilePrefix ? '/mobile/chi-tiet.html?slug=' : '/phim/';
+      var limitCards = mobilePrefix ? 10 : 6;
+      var cardsHtml = items.slice(0, limitCards).map(function (m) {
+        var poster = safeUrl(m.poster_url || m.thumb_url || '/favicon-tet-2027.png');
+        var badge = esc(m.lang || m.quality || 'FHD');
+        var year = m.year ? esc(String(m.year)) : '2027';
+        var ep = m.episode_current ? esc(m.episode_current) : 'Full';
+        return (
+          '<a href="' + esc(detailPrefix + encodeURIComponent(m.slug)) + '" class="cv-tet-card">' +
+            '<div class="cv-tet-card-thumb">' +
+              '<img src="' + esc(poster) + '" alt="' + esc(m.name || '') + '" loading="lazy" />' +
+              '<span class="cv-tet-card-badge">' + badge + '</span>' +
+            '</div>' +
+            '<div class="cv-tet-card-body">' +
+              '<h3 class="cv-tet-card-title">' + esc(m.name || '') + '</h3>' +
+              '<p class="cv-tet-card-meta">' + year + ' · ' + ep + '</p>' +
+            '</div>' +
+          '</a>'
+        );
+      }).join('');
+
+      section.innerHTML =
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;">' +
+          '<div style="display:flex;align-items:center;gap:10px;">' +
+            '<span style="width:6px;height:24px;border-radius:999px;background:linear-gradient(180deg,#F5C542,#D91E2A);display:inline-block;"></span>' +
+            '<h2 style="margin:0;font-size:20px;font-weight:800;color:#F5C542;letter-spacing:-0.01em;">Phim Tết &amp; Sum Vầy 2027</h2>' +
+          '</div>' +
+          '<a href="' + esc(allHref) + '" style="font-size:13px;font-weight:600;color:#FDE68A;text-decoration:none;white-space:nowrap;">Xem tất cả →</a>' +
+        '</div>' +
+        '<div class="cv-tet-rail">' + cardsHtml + '</div>';
+    } catch (_) {
+      section.remove();
+    }
+  }
+
   function mountHomeCommunityWidgets() {
     var path = window.location.pathname || '/';
     var isDesktopHome = path === '/' || path === '/index.html';
@@ -466,12 +517,18 @@
 
     if (isDesktopHome) {
       var continueSec = document.getElementById('section-continue-watching') || document.getElementById('section-chieu-rap');
-      if (continueSec) renderCuratedTopics(continueSec, false);
+      if (continueSec) {
+        renderCuratedTopics(continueSec, false);
+        hydrateTetMovieRow(document.getElementById('cv-curated-topics') || continueSec, false);
+      }
       var promoSec = document.getElementById('home-cinema-promo');
       if (promoSec) renderCommunityHubContainer(promoSec, false);
     } else if (isMobileHome) {
       var mContinue = document.getElementById('m-section-continue');
-      if (mContinue) renderCuratedTopics(mContinue, true);
+      if (mContinue) {
+        renderCuratedTopics(mContinue, true);
+        hydrateTetMovieRow(document.getElementById('cv-curated-topics') || mContinue, true);
+      }
       var mMainSections = document.querySelectorAll('main > section');
       var mPromo = mMainSections.length ? mMainSections[mMainSections.length - 1] : null;
       if (mPromo) renderCommunityHubContainer(mPromo, true);

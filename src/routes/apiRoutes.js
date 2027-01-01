@@ -19,6 +19,7 @@ const nguoncService = require('../services/nguoncService');
 const vodphimService = require('../services/vodphimService');
 
 const dbService = require('../services/dbService');
+const { avatarFor } = require('../services/defaultAvatars');
 
 const partyService = require('../services/partyService');
 const communityChatService = require('../services/communityChatService');
@@ -685,9 +686,9 @@ router.get('/catalog', async (req, res) => {
 
   try {
 
-    const { type, category, country, year, format, sort, page, keyword, limit } = req.query;
+    const { type, category, country, year, format, sort, page, keyword, limit, topic } = req.query;
 
-    const data = await kkphimService.getCatalog({ type, category, country, year, format, sort, page, keyword, limit });
+    const data = await kkphimService.getCatalog({ type, category, country, year, format, sort, page, keyword, limit, topic });
 
     res.json({ status: true, data });
 
@@ -3701,20 +3702,53 @@ router.get('/community/highlights', async (req, res) => {
     // 1. Top Comments (non-hidden, sorted by likes + replies then recency)
     const activityIndex = userRankService.createActivityIndex(db);
     const visibleComments = (db.comments || []).filter(c => c && !c.hidden && c.content && !c.is_spoil);
-    const topComments = visibleComments
+    const topRaw = visibleComments
       .slice()
       .sort((a, b) => ((Number(b.likes) || 0) * 3 + (b.replies?.length || 0) * 2) - ((Number(a.likes) || 0) * 3 + (a.replies?.length || 0) * 2) || Date.parse(b.created_at || 0) - Date.parse(a.created_at || 0))
-      .slice(0, 8)
-      .map(c => {
+      .slice(0, 8);
+    const recentRaw = visibleComments
+      .slice()
+      .sort((a, b) => Date.parse(b.created_at || 0) - Date.parse(a.created_at || 0))
+      .slice(0, 6);
+
+    const movieNameMap = new Map();
+    for (const h of [...(db.history || []), ...(db.watchlist || [])]) {
+      const slug = h?.movie_slug || h?.slug;
+      const name = h?.movie_name || h?.name;
+      if (slug && name && !movieNameMap.has(slug)) movieNameMap.set(slug, name);
+    }
+    const missingCommentSlugs = [...new Set(
+      [...topRaw, ...recentRaw]
+        .map(c => c.movie_slug)
+        .filter(s => s && !movieMap.has(s) && !movieNameMap.has(s))
+    )].slice(0, 10);
+    if (missingCommentSlugs.length) {
+      const details = await Promise.all(
+        missingCommentSlugs.map(slug =>
+          Promise.race([
+            kkphimService.getMovieDetail(slug).catch(() => null),
+            new Promise(resolve => setTimeout(() => resolve(null), 2500))
+          ])
+        )
+      );
+      details.forEach((detail, idx) => {
+        const mv = detail?.movie;
+        if (mv?.name) movieMap.set(missingCommentSlugs[idx], mv);
+      });
+    }
+
+    const resolveCommentMovieName = c => movieMap.get(c.movie_slug)?.name || movieNameMap.get(c.movie_slug) || c.movie_name || c.movie_slug.replace(/-/g, ' ');
+
+    const topComments = topRaw.map(c => {
         const mv = movieMap.get(c.movie_slug);
         const owner = (db.users || []).find(u => u.id === c.user_id);
         return {
           id: c.id,
           movie_slug: c.movie_slug,
-          movie_name: mv?.name || c.movie_name || c.movie_slug.replace(/-/g, ' '),
+          movie_name: resolveCommentMovieName(c),
           movie_poster: mv?.poster_url || mv?.thumb_url || '',
           user_name: c.user_name || 'Khán giả CineViet',
-          user_avatar: c.user_avatar || '/images/avatar-default.svg',
+          user_avatar: avatarFor(owner || { avatar: c.user_avatar }),
           user_role: owner?.role === 'admin' ? 'admin' : 'user',
           user_rank: owner ? userRankService.rankForUser(db, owner, activityIndex) : null,
           content: String(c.content || '').slice(0, 140),
@@ -3724,19 +3758,14 @@ router.get('/community/highlights', async (req, res) => {
         };
       });
 
-    const recentComments = visibleComments
-      .slice()
-      .sort((a, b) => Date.parse(b.created_at || 0) - Date.parse(a.created_at || 0))
-      .slice(0, 6)
-      .map(c => {
-        const mv = movieMap.get(c.movie_slug);
+    const recentComments = recentRaw.map(c => {
         const owner = (db.users || []).find(u => u.id === c.user_id);
         return {
           id: c.id,
           movie_slug: c.movie_slug,
-          movie_name: mv?.name || c.movie_name || c.movie_slug.replace(/-/g, ' '),
+          movie_name: resolveCommentMovieName(c),
           user_name: c.user_name || 'Khán giả CineViet',
-          user_avatar: c.user_avatar || '/images/avatar-default.svg',
+          user_avatar: avatarFor(owner || { avatar: c.user_avatar }),
           user_role: owner?.role === 'admin' ? 'admin' : 'user',
           user_rank: owner ? userRankService.rankForUser(db, owner, activityIndex) : null,
           content: String(c.content || '').slice(0, 120),

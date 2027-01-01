@@ -7,13 +7,14 @@
   const nameOf = (items, slug) => (items || []).find(item => item.slug === slug)?.name || slug;
   function update(filters, meta = {}) {
     const type = types[filters.type];
+    const topicTitle = filters.topic === 'phim-tet' ? 'Phim Tết & Gia Đình' : '';
     const category = active(filters.category) ? nameOf(meta.categories, filters.category) : '';
     const country = active(filters.country) ? nameOf(meta.countries, filters.country) : '';
-    const title = filters.keyword ? 'Kết quả tìm kiếm' : category ? `Phim ${category}` : country ? `Phim ${country}` : type || 'Khám phá phim';
+    const title = filters.keyword ? 'Kết quả tìm kiếm' : topicTitle || (category ? `Phim ${category}` : country ? `Phim ${country}` : type || 'Khám phá phim');
     const heading = document.getElementById('catalog-page-title');
     if (heading) heading.textContent = title;
     document.title = `${title} | CineViet`;
-    const labels = [type, category, country, active(filters.year) ? filters.year === 'pre-2020' ? 'Trước 2020' : filters.year : '', active(filters.format) ? formats[filters.format] || filters.format : ''].filter(Boolean);
+    const labels = [topicTitle, type, category, country, active(filters.year) ? filters.year === 'pre-2020' ? 'Trước 2020' : filters.year : '', active(filters.format) ? formats[filters.format] || filters.format : ''].filter(Boolean);
     const summary = document.getElementById('catalog-filter-summary');
     if (summary) summary.textContent = labels.join(' · ') || 'Tất cả phim';
     const count = ['country', 'year', 'format', 'category'].filter(key => active(filters[key])).length;

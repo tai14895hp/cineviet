@@ -67,7 +67,7 @@ class CommunityChatService {
       id: String(raw.id).slice(0, 64),
       userId: String(raw.userId || '').slice(0, 80),
       userName,
-      userAvatar: typeof raw.userAvatar === 'string' ? raw.userAvatar : '/images/avatar-default.svg',
+      userAvatar: require('./defaultAvatars').avatarFor({ avatar: raw.userAvatar, role: raw.userRole }),
       userRole: raw.userRole === 'admin' ? 'admin' : 'user',
       userRank: raw.userRole === 'admin'
         ? null
@@ -185,7 +185,7 @@ class CommunityChatService {
       id: `chat_${now}_${crypto.randomBytes(3).toString('hex')}`,
       userId: user.id,
       userName: this.sanitizeText(user.name, 48) || 'Khán giả CineViet',
-      userAvatar: typeof user.avatar === 'string' ? user.avatar : '/images/avatar-default.svg',
+      userAvatar: require('./defaultAvatars').avatarFor(user),
       userRole: user.role === 'admin' ? 'admin' : 'user',
       userRank: user.role === 'admin'
         ? null

@@ -98,13 +98,13 @@
     if ((window.innerWidth || 1280) >= 1280 && !document.querySelector('.cv-tet-scroll')) {
       var scrollLeft = document.createElement('img');
       scrollLeft.className = 'cv-tet-scroll cv-tet-scroll--left';
-      scrollLeft.src = '/images/tet/cau-doi-trai.png?v=2';
+      scrollLeft.src = '/images/tet/cau-doi-trai.png?v=3';
       scrollLeft.alt = '';
       scrollLeft.setAttribute('aria-hidden', 'true');
 
       var scrollRight = document.createElement('img');
       scrollRight.className = 'cv-tet-scroll cv-tet-scroll--right';
-      scrollRight.src = '/images/tet/cau-doi-phai.png?v=2';
+      scrollRight.src = '/images/tet/cau-doi-phai.png?v=3';
       scrollRight.alt = '';
       scrollRight.setAttribute('aria-hidden', 'true');
 
@@ -453,6 +453,9 @@
             return;
           }
           if (res.loggedIn) fab.classList.add('is-claimed');
+          if (typeof window.gtag === 'function') {
+            window.gtag('event', 'open_lixi', { logged_in: Boolean(res.loggedIn), xp_gained: Number(res.xpGained || 0) });
+          }
           renderResult(res);
         })
         .catch(function () {

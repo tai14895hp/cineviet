@@ -6,12 +6,29 @@ document.addEventListener('DOMContentLoaded', async () => {
   };
   const pathSegment = value => encodeURIComponent(String(value ?? '')).replace(/'/g, '%27');
   console.log('[CineViet] Initializing Catalog Page with live API data...');
+  const LANDING_ROUTE_FILTERS = {
+    '/phim-tet': { topic: 'phim-tet' },
+    '/phim-chieu-rap': { type: 'chieu-rap' },
+    '/phim-bo': { type: 'phim-bo' },
+    '/phim-le': { type: 'phim-le' },
+    '/hoat-hinh': { type: 'hoat-hinh' },
+    '/tv-shows': { type: 'tv-shows' },
+    '/phim-han-quoc': { country: 'han-quoc' },
+    '/phim-trung-quoc': { country: 'trung-quoc' },
+    '/phim-song-ngu': { type: 'song-ngu' }
+  };
   const readFilters = () => {
     const params = new URLSearchParams(window.location.search);
+    const cleanPath = (window.location.pathname || '').replace(/\/$/, '') || '/';
+    const routeDefaults = LANDING_ROUTE_FILTERS[cleanPath] || {};
     return {
-      type: params.get('type') || 'all', category: params.get('category') || 'all',
-      country: params.get('country') || 'all', year: params.get('year') || 'all',
-      format: params.get('format') || 'all', sort: params.get('sort') || 'updated',
+      type: params.get('type') || routeDefaults.type || 'all',
+      category: params.get('category') || routeDefaults.category || 'all',
+      country: params.get('country') || routeDefaults.country || 'all',
+      year: params.get('year') || 'all',
+      format: params.get('format') || 'all',
+      sort: params.get('sort') || 'updated',
+      topic: params.get('topic') || routeDefaults.topic || '',
       keyword: params.get('keyword') || params.get('q') || '',
       page: Math.max(1, parseInt(params.get('page'), 10) || 1), limit: 30
     };
@@ -205,6 +222,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         country: 'all',
         year: 'all',
         format: 'all', sort: 'updated', limit: 30,
+        topic: '',
         keyword: '',
         page: 1
       };
@@ -304,8 +322,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     for (const [key, value] of Object.entries(currentFilter)) {
       if (key !== 'limit' && value && value !== 'all' && !(key === 'page' && value === 1)) params.set(key, value);
     }
-    const url = `${window.location.pathname}${params.size ? `?${params}` : ''}`;
-    if (writeHistory && url !== window.location.pathname + window.location.search) window.history.pushState(null, '', url);
+    const cleanPath = (window.location.pathname || '').replace(/\/$/, '') || '/';
+    const isLandingRoute = Boolean(LANDING_ROUTE_FILTERS[cleanPath]);
+    const url = isLandingRoute && writeHistory
+      ? `${cleanPath}${params.size ? `?${params}` : ''}`
+      : `${window.location.pathname}${params.size ? `?${params}` : ''}`;
+    if (writeHistory && !isLandingRoute && url !== window.location.pathname + window.location.search) window.history.pushState(null, '', url);
     syncControls();
     updateActiveFilterTags();
     if (paginationContainer) paginationContainer.style.display = 'none';

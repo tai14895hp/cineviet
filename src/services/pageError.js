@@ -19,7 +19,7 @@ function sendPageError(res, error = {}) {
   <meta name="robots" content="noindex, follow">
   <meta name="theme-color" content="#160407">
   <title>${escapeHtml(title)} | CineViet</title>
-  <link rel="icon" href="/favicon-tet-2027.png" type="image/png">
+  <link rel="icon" href="/favicon-tet-2027.png?v=2" type="image/png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
